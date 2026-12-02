@@ -189,3 +189,9 @@ PYTHONPATH=. python scripts/appworld-host.py --task-id DEV_TASK_ID --host pi --a
 两款模型、两个宿主、三个策略均在同一批 8 道 dev 题上获得官方评分，共 96 次。Qwen/Pi 在同一题的 Native、Static、Dynamic 三组各通过一次，其余 93 次均未通过。6 次虽有官方分数，缺少完整宿主证据。静态与动态的 32 个候选配对中，可比较的 28 对全部终局持平；两侧确实投递不同正文的只有 2 对。Qwen 有 34/48 次用满 16 次请求，Mistral 为 0/48。8 个未执行操作的初始世界无一整题通过，但预先满足了 33 项检查中的 8 项。成绩适用于本 dev 子集上自定义的 `list/describe/call` 接口；官方代码交互基线使用不同的动作空间。[结构化执行器与官方评分入口](../scripts/appworld-worker.py) · [同题比较与缺失处理](../scripts/appworld-report.py)
 
 在 Mistral 的 8 道 AppWorld dev 题上，Pi 和 Hermes 合计有 16 对。首轮策略实际投递 13 次，状态变化策略投递 10 次，修正调用的技能投递从 2 次增加到 8 次。两组都投递的 9 对中，8 对收到不同正文。官方整题成功均为 0/16，16 对的分项通过数也都相同。本批数据验证了调度会随状态改变，尚未观察到终局收益。
+
+τ²-bench 零售实验让 Hermes 使用官方域工具与用户模拟器交互。固定用户模型、种子和任务，再更换待测模型。官方评分综合最终数据库状态与必需的信息沟通，完整对话和每项 reward 分开保存。该实验测量真实多轮交互的原生能力；要估计动态检索收益，还需要同任务的检索策略对照。[零售执行入口](../scripts/tau2-retail.py) · [τ²-bench 官方代码](https://github.com/sierra-research/tau2-bench)
+
+在 v0.1.3 的四道固定零售任务（0、24、48、72）上，两模型共享 Qwen 用户模拟器，使用 Hermes Native，各题各跑一次（种子 `300`）。Qwen3.5-27B Q4_K_M 通过 4/4，Mistral Small 3.2 24B Q4_K_M 通过 1/4。八条对话的官方重放评分与首次一致。第 0、48、72 题均未配置必传信息，官方评分器自动给出 `COMMUNICATE=1`；Mistral 在这三题的数据库终态得 0。只有第 24 题实际检查了两项须向顾客传达的信息，两模型均通过两项检查与整题。这里有实质沟通检验的任务分母为 1。[固定版本的沟通评分器](https://github.com/sierra-research/tau2-bench/blob/5ba9e3e56db57c5e4114bf7f901291f09b2c5619/src/tau2/evaluator/evaluator_communicate.py#L27-L45) · [复评入口](../scripts/tau2-batch.py)
+
+下一轮预注册沿用这四题，每题在全新的零售世界中分别运行 Native、Static 和 Dynamic，共 12 场。客服固定为 Hermes 上的 Mistral 24B Q4_K_M，官方顾客模拟器固定用 Qwen3.5-27B Q4_K_M。三组观察同一个机会：官方工具返回后，顾客首次向客服发来的非终止消息。Native 仅记录机会；Static 按顾客最初的诉求选技能，Dynamic 按当前顾客消息和最近工具结果选技能。后两组共用三份批准正文和临时系统消息位置。每题分别报告紧接着的动作、能核对的工具结果、官方数据库终态、实际沟通检查项和整题得分。四题均计入每组终局分母，包括没有投递机会的对话。工具返回成功只说明调用执行成功，业务动作是否满足顾客目标仍要核对官方评分。该对照覆盖四道已经观察过的开发题。
