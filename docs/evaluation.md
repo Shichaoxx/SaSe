@@ -173,3 +173,19 @@ Mistral 的先导批次（种子 `120283`，6 个布局）给继续和停止技�
 | Hermes | 1 → 10 | 0 → 0 | 10／7／1 |
 
 停止技能重申格式后，全部 18 对的严格成功数在 Pi 上从 5/18 升到 15/18，在 Hermes 上从 1/18 升到 10/18。Pi 的继续题从 5/6 降到 4/6。两个宿主在两个版本下均做对全部 18 道首页动作，Hermes 采用上文的串行轨迹补算。Pi 的继续题有 1 对改善、2 对退步；两次退步均读完所有页且 ID 齐全，一次末答带普通文本，一次带代码围栏。继续题都投递了相同版本的继续技能，每次投递头含独立决策 ID，因此这两次变化无法归因于停止技能。Hermes 也有一对停止题从严格 JSON 变为带围栏的 JSON。正文版本、决定和请求边界收据可按同一工作区核对。[原继续技能](../examples/catalog/paginate-continue/SKILL.md) · [显式格式的停止技能](../examples/catalog-json/paginate-stop/SKILL.md) · [答案解析](../scripts/answer-diagnostics.mjs)
+
+### 公开基准的成绩与分母
+
+公开任务的结构化执行器使用 AppWorld SDK 0.1.3.post1 和官方数据。日期、模型调用预算和工具列表在每题各组相同。每次单独提供新输出目录；结束后可同时核对 `result.json` 中的请求轨迹与 `world/score.json` 中的官方分数。仓库只包含适配和评分代码。数据准备使用官方安装流程。[AppWorld 数据安装说明](https://github.com/StonyBrookNLP/appworld#installation)
+
+```sh
+PYTHONPATH=. python scripts/appworld-host.py --task-id DEV_TASK_ID --host pi --arm catalog_dynamic \
+  --data APPWORLD_DATA --world-python APPWORLD_PYTHON --hermes-python HERMES_PYTHON \
+  --service SERVICE_JSON --output NEW_WORLD_RUN --budget 16
+```
+
+`--arm catalog_state_change` 使用相同的三项已批准技能和一次投递额度。它记录首个明确的工具反馈状态，在后续首个明确且不同的状态出现后才选技。混合、未知反馈和无新增工具结果的请求都不会消耗额度。比较“投递后发生了什么”时，以实际含有该技能正文的模型请求为准，检查这条回复所产生的工具结果。[配对执行和逐题评分](../scripts/appworld-state-change.py)
+
+两款模型、两个宿主、三个策略均在同一批 8 道 dev 题上获得官方评分，共 96 次。Qwen/Pi 在同一题的 Native、Static、Dynamic 三组各通过一次，其余 93 次均未通过。6 次虽有官方分数，缺少完整宿主证据。静态与动态的 32 个候选配对中，可比较的 28 对全部终局持平；两侧确实投递不同正文的只有 2 对。Qwen 有 34/48 次用满 16 次请求，Mistral 为 0/48。8 个未执行操作的初始世界无一整题通过，但预先满足了 33 项检查中的 8 项。成绩适用于本 dev 子集上自定义的 `list/describe/call` 接口；官方代码交互基线使用不同的动作空间。[结构化执行器与官方评分入口](../scripts/appworld-worker.py) · [同题比较与缺失处理](../scripts/appworld-report.py)
+
+在 Mistral 的 8 道 AppWorld dev 题上，Pi 和 Hermes 合计有 16 对。首轮策略实际投递 13 次，状态变化策略投递 10 次，修正调用的技能投递从 2 次增加到 8 次。两组都投递的 9 对中，8 对收到不同正文。官方整题成功均为 0/16，16 对的分项通过数也都相同。本批数据验证了调度会随状态改变，尚未观察到终局收益。

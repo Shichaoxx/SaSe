@@ -94,3 +94,5 @@ sequenceDiagram
 | 原生记忆写入、检索或上下文压缩 | 待验证。分别开关宿主记忆和 SaSe，检查临时提示是否写入持久记忆、压缩后重复出现或泄漏到另一任务，并比较严格成功率、token 和延迟 |
 
 跨宿主样例给出用户目标、已完成的工具调用、重试标志与预期决定。Pi 和 Hermes 的适配器测试各自把同一份输入转换成宿主事件，核对 Core 的决定与实际投递的补丁。后续宿主可复用这组样例，覆盖继续、停止、重试、嵌套和并行工具归属。[契约样例](../tests/fixtures/adapter-pagination.json) · [Pi 边界测试](../plugins/pi/boundaries.test.mjs) · [Hermes 适配器测试](../tests/test_hermes_adapter.py)
+
+AppWorld 的结构化任务已用官方世界状态评分，跨宿主投递在共享出站请求边界完成。可恢复流式中断在公开任务上的影响仍待测量。宿主原生记忆与 SaSe 同时开启时，可另用 LongMemEval 跨会话任务检验记忆更新。[公开基准的成绩与分母](evaluation.md#公开基准的成绩与分母) · [LongMemEval](https://github.com/xiaowu0162/LongMemEval)
