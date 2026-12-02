@@ -79,7 +79,7 @@ sequenceDiagram
 
 配对评估可以在 `decide` 中显式指定 `evaluation_policy` 为 `fixed` 或 `gated`。适配器额外提交 `kind=first_page` 布尔事实，并用相同的序号与工具调用 ID 关联分页反馈。评估账本中的 `eligibility` 表示是否具有本次干预机会；合格的 Gated 决策也可能选择跳过。每个运行只消费一次成功首页结果对应的机会。[评估协议](evaluation.md)
 
-多候选分页实验可显式指定 `catalog_fixed`、`catalog_static` 或 `catalog_dynamic`。三者在可唯一归属的首次首页后消费一次机会，使用同一工作区内批准的 `paginate-continue` 与 `paginate-stop`。决定中的 `state.catalog_candidates` 保存各候选版本，`state.selected_skill` 保存实际选中的名称。缺少已批准的候选时记录跳过原因。Pi 与 Hermes 分别在宿主可观察的请求位置核对最终正文，选中的技能版本与实际看到的提示可分别计数。
+多候选分页实验可显式指定 `catalog_fixed`、`catalog_static` 或 `catalog_dynamic`。三者在可唯一归属的首次首页后消费一次机会，使用同一工作区内批准的 `paginate-continue` 与 `paginate-stop`。决定中的 `state.catalog_candidates` 保存各候选版本，`state.selected_skill` 保存实际选中的名称。缺少已批准的候选时记录跳过原因。Pi 与 Hermes 分别在宿主可观察的请求位置核对最终正文，选中的技能版本与实际看到的提示可分别计数。[多技能分页与公开任务](evaluation.md#多技能和公开任务的同题对照)
 
 ## 多 agent 插件
 
