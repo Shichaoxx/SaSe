@@ -1,6 +1,6 @@
 # Observe & Recall 验证报告
 
-本报告覆盖 Pi 1.6.0 的 `openai-completions` 接口。测试使用真实 Pi 扩展加载器、工具循环和 HTTP 客户端。一个回环地址上的确定性 provider 返回工具调用，并在接收端核对完整技能补丁。这个设置可以验证分配、投递、曝光和重试，技能对模型任务成功率的影响需要另设对照实验。
+本报告覆盖 Pi 1.6.0 的 `openai-completions` 接口和 Hermes Agent 0.23.5 的 `chat_completions` 中间件。测试通过真实宿主加载插件并执行工具循环。回环地址上的确定性 provider 返回工具调用，并在接收端核对技能补丁。技能对模型任务成功率的影响另用同题配对评估测量。
 
 ## 复现
 
@@ -17,6 +17,12 @@ make bench
 ```sh
 npm run demo -- --case=all-more --keep-evidence
 ```
+
+### 多宿主共存
+
+将 `SASE_HERMES_PYTHON` 指向装有 Hermes Agent 0.23.5 的解释器，再执行 `make test`，会启用真实的 Hermes 集成测试。该用例先让真实 Pi 在临时工作区产生决策与回执，再让 Hermes 用相同工作区与 SQLite 运行三道分页题。测试比对 Pi 的原记录，并从 `doctor.recorded_hosts` 核对两种宿主的版本。[测试入口](../tests/test_hermes_host.py)
+
+Hermes 的三个场景依次产生 3、2、2 次 HTTP 请求。继续翻页的场景在第二次请求携带一份技能提示，其余请求均无提示。测试分别检查模型接收的请求、Core 中的 `context` 与 `request_payload` 回执，以及 Hermes 返回的会话消息。这个用例在临时 profile 中关闭原生记忆并只启用分页工具。启用宿主记忆后的行为另按跨宿主实验协议验证。[宿主适配协议](protocol.md#多-agent-插件)
 
 ## 功能与故障验证
 

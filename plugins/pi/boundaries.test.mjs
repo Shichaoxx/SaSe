@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import registerSaSe from './index.ts';
+import adapterPagination from '../../tests/fixtures/adapter-pagination.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const user = { role: 'user', content: 'Read the records', timestamp: 1 };
@@ -119,25 +120,32 @@ test('a startup goal is consumed once and fresh prompts and branches own their s
   assert.equal(new Set(records.map(d => d.run)).size, 4);
 });
 
-test('pagination observations belong to top-level tools and require an unambiguous result', async t => {
+test('Pi satisfies the shared pagination adapter contract', async t => {
   const pi = await host(t);
-  await pi.prompt('sase.goal=all');
-  await pi.page('child', { parentToolCallId: 'wrapper' });
-  await pi.page('wrapper', { toolName: 'unrelated_tool' });
-  await pi.advance();
-  assert.deepEqual(recalls(await pi.context()), []);
-  await pi.page('top-level');
-  await pi.page('nested-side-effect', { parentToolCallId: 'top-level' });
-  await pi.advance();
-  assert.equal(recalls(await pi.context()).length, 1);
-  // Two model-facing page results in the same turn cannot be assigned to a
-  // single stream, even when both report the same has_next value.
-  await pi.page('page-a');
-  await pi.page('page-b');
-  await pi.advance();
-  assert.deepEqual(recalls(await pi.context()), []);
+  const expectedDecisions = [];
+  for (const {goal, calls} of adapterPagination) {
+    await pi.prompt('sase.goal=' + goal);
+    for (const {completed_tools, retry, expected} of calls) {
+      for (const tool of completed_tools) {
+        await pi.page(tool.id, { toolName: tool.name, parentToolCallId: tool.parent_id,
+          result: { details: { has_next: tool.has_next } } });
+      }
+      await pi.advance();
+      const messages = await pi.context();
+      const patches = recalls(messages).map(m => m.content);
+      assert.equal(patches.length, expected.assignment === 'inject' ? 1 : 0, expected.reason);
+      if (retry) {
+        await pi.emit('turn_end', { outcome: 'error' });
+        const rebuilt = await pi.context(messages);
+        assert.deepEqual(recalls(rebuilt).map(m => m.content), patches);
+        assert.deepEqual(recalls(await pi.context()).map(m => m.content), patches);
+      }
+      expectedDecisions.push({ goal, ...expected });
+    }
+  }
   const records = await pi.ledger();
-  assert.deepEqual(records.map(d => d.state.has_next), ['unknown', true, 'unknown']);
+  assert.deepEqual(records.map(({state, assignment, reason}) =>
+    ({ goal: state.goal, has_next: state.has_next, assignment, reason })), expectedDecisions);
 });
 
 test('fixed evaluation assigns the first successful page-one result once across retries', async t => {

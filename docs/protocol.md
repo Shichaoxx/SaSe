@@ -77,4 +77,18 @@ sequenceDiagram
 
 配对评估可以在 `decide` 中显式指定 `evaluation_policy` 为 `fixed` 或 `gated`。适配器额外提交 `kind=first_page` 布尔事实，并用相同的序号与工具调用 ID 关联分页反馈。评估账本中的 `eligibility` 表示是否具有本次干预机会；合格的 Gated 决策也可能选择跳过。每个运行只消费一次成功首页结果对应的机会。[评估协议](evaluation.md)
 
-多候选分页实验可显式指定 `catalog_fixed`、`catalog_static` 或 `catalog_dynamic`。三者在可唯一归属的首次首页后消费一次机会，使用同一工作区内批准的 `paginate-continue` 与 `paginate-stop`。决定中的 `state.catalog_candidates` 保存各候选版本，`state.selected_skill` 保存实际选中的名称。缺少已批准的候选时记录跳过原因。
+多候选分页实验可显式指定 `catalog_fixed`、`catalog_static` 或 `catalog_dynamic`。三者在可唯一归属的首次首页后消费一次机会，使用同一工作区内批准的 `paginate-continue` 与 `paginate-stop`。决定中的 `state.catalog_candidates` 保存各候选版本，`state.selected_skill` 保存实际选中的名称。缺少已批准的候选时记录跳过原因。Pi 与 Hermes 分别在宿主可观察的请求位置核对最终正文，选中的技能版本与实际看到的提示可分别计数。
+
+## 多 agent 插件
+
+宿主插件负责把已完成的工具结果映射为事实，为逻辑调用和传输重试提供各自的标识，在一次请求的临时上下文投递补丁，并为它实际看得到的位置出具回执。Core 负责状态投影、技能审批、检索、决策冻结和证据存储。Pi、Hermes Agent 和后续宿主各有独立插件入口和能力声明。比较两个宿主时固定模型、量化、工具、任务与预算，并保留各自的 Native 组。
+
+用 `python -m sase doctor --workspace NAME --db PATH` 查看共享账本。`recorded_hosts` 按宿主名称和版本列出各自最近一次决策声明的能力，另一插件随后运行也能查到先前宿主。
+
+| 验收场景 | 可检查的行为 |
+| --- | --- |
+| 流式工具参数分片，或在参数完整前取消 | 收到工具成功完成事件后才投影结果。中断后重建上下文时，按逻辑调用复用决定，逐次记录可观察到的投递 |
+| 并行工具、分支和会话恢复 | 事实可追到具体工具调用。关联有歧义时返回未知状态。新任务与恢复的任务分别检查技能版本与补丁数量 |
+| 原生记忆写入、检索或上下文压缩 | 待验证。分别开关宿主记忆和 SaSe，检查临时提示是否写入持久记忆、压缩后重复出现或泄漏到另一任务，并比较严格成功率、token 和延迟 |
+
+跨宿主样例给出用户目标、已完成的工具调用、重试标志与预期决定。Pi 和 Hermes 的适配器测试各自把同一份输入转换成宿主事件，核对 Core 的决定与实际投递的补丁。后续宿主可复用这组样例，覆盖继续、停止、重试、嵌套和并行工具归属。[契约样例](../tests/fixtures/adapter-pagination.json) · [Pi 边界测试](../plugins/pi/boundaries.test.mjs) · [Hermes 适配器测试](../tests/test_hermes_adapter.py)

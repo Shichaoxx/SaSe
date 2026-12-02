@@ -1,0 +1,42 @@
+[
+  {
+    "goal": "all",
+    "calls": [
+      {
+        "completed_tools": [
+          {"id": "child", "parent_id": "wrapper", "name": "sase_page", "has_next": true},
+          {"id": "wrapper", "name": "unrelated_tool", "has_next": true}
+        ],
+        "expected": {"has_next": "unknown", "assignment": "skip", "reason": "unknown_state"}
+      },
+      {
+        "completed_tools": [
+          {"id": "top-level", "name": "sase_page", "has_next": true},
+          {"id": "nested-side-effect", "parent_id": "top-level", "name": "sase_page", "has_next": false}
+        ],
+        "retry": true,
+        "expected": {"has_next": true, "assignment": "inject", "reason": "continue_pagination"}
+      },
+      {
+        "completed_tools": [
+          {"id": "page-a", "name": "sase_page", "has_next": true},
+          {"id": "page-b", "name": "sase_page", "has_next": true}
+        ],
+        "expected": {"has_next": "unknown", "assignment": "skip", "reason": "unknown_state"}
+      },
+      {
+        "completed_tools": [{"id": "last", "name": "sase_page", "has_next": false}],
+        "expected": {"has_next": false, "assignment": "skip", "reason": "last_page"}
+      }
+    ]
+  },
+  {
+    "goal": "first",
+    "calls": [
+      {
+        "completed_tools": [{"id": "first", "name": "sase_page", "has_next": true}],
+        "expected": {"has_next": true, "assignment": "skip", "reason": "first_page_only"}
+      }
+    ]
+  }
+]

@@ -68,6 +68,7 @@ def doctor(db_path, workspace):
         "pi_package": pi.get("name"),
         "pi_version": pi.get("version"),
         "pi_binary": str(pi_binary) if pi_binary else None,
+        "recorded_hosts": [],
         "last_recorded_host": None,
         "last_recorded_capabilities": None,
     }
@@ -75,11 +76,17 @@ def doctor(db_path, workspace):
         core = Core(str(db_path))
         try:
             decisions = core.handle({"v": 1, "op": "inspect", "workspace": workspace})["decisions"]
-            for decision in reversed(decisions):
-                if "capabilities" in decision:
-                    report["last_recorded_host"] = decision.get("host")
-                    report["last_recorded_capabilities"] = decision["capabilities"]
-                    break
+            recorded = {}
+            for decision in decisions:
+                if "capabilities" not in decision:
+                    continue
+                host = decision.get("host")
+                capabilities = decision["capabilities"]
+                report["last_recorded_host"] = host
+                report["last_recorded_capabilities"] = capabilities
+                if host:
+                    recorded[host["name"], host["version"]] = {**host, "last_recorded_capabilities": capabilities}
+            report["recorded_hosts"] = [recorded[key] for key in sorted(recorded)]
         finally:
             core.close()
     return report

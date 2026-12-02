@@ -1,6 +1,6 @@
 # SaSe · State-aware Skill Evolution
 
-SaSe 是 Pi 的本地技能扩展。每次模型调用前，它把**用户要完成的目标**和**工具刚刚返回的事实**放在一起，决定是否给模型一条已批准的技能提示。Pi 负责模型调用和工具执行，SaSe 把每次决定及其依据保存在本地 SQLite 中。
+SaSe 通过宿主插件为 agent 提供状态感知的技能检索。每次模型调用前，它把**用户要完成的目标**和**工具刚刚返回的事实**放在一起，决定是否给模型一条已批准的技能提示。宿主负责模型调用和工具执行，SaSe Core 把每次决定及其依据保存在本地 SQLite 中。
 
 ## 从一个分页任务看决策
 
@@ -59,6 +59,29 @@ cd /path/to/your/project
 ```sh
 "$SASE_PYTHON" -m sase doctor
 "$PI_BIN" remove "$SASE_REPO/plugins/pi" --local --approve
+```
+
+## 接入 Hermes Agent
+
+Hermes 插件位于 `plugins/hermes/`。将该目录放入所选 Hermes profile 的 `plugins/sase/`，在该 profile 的 `config.yaml` 的 `plugins.enabled` 列表中加入 `sase`。Hermes 的 Python 环境需要能导入本仓库的 `sase` 包。用 `SASE_DB` 和 `SASE_WORKSPACE` 指定技能库和当前项目，并在该工作区导入和批准技能。任务首行和 Pi 一样接受 `sase.goal=all` 或 `sase.goal=first`。
+
+Hermes 适配器在 `chat_completions` 请求边界关联 `sase_page` 的工具调用与返回 JSON 中的布尔字段 `has_next`。补丁只进入本次模型请求的消息副本。两个宿主均可使用同一份已批准技能。每个宿主的回执注明实际观察位置。[Hermes 插件](plugins/hermes/) · [适配协议与能力检查](docs/protocol.md#多-agent-插件)
+
+用装有 Hermes Agent 0.23.5 的 Python 可运行独立的宿主验收。测试会创建临时 profile，注册合成分页工具，并启动回环模型服务。
+
+```sh
+SASE_HERMES_PYTHON=/path/to/hermes/bin/python \
+  python3 -m unittest discover -s tests -p test_hermes_host.py -v
+```
+
+接入真实的本地 llama.cpp 服务时，Hermes 0.23.5 会在启动 Agent 时检查服务端实际提供的上下文窗口，最低为 64,000 tokens。用 Qwen3.5-27B `Q4_K_M` 和 4,096 tokens 窗口验证时，宿主在首次模型请求前退出。继续翻页、末页停止、仅取首页三题均未评分，账本中有 0 条决策和 0 条曝光回执。[Hermes 0.23.5 的窗口检查](https://github.com/NousResearch/hermes-agent/blob/a428f5344f777ccafe389c79d5b09384abef1437/agent/agent_init.py#L1891-L1929)
+
+同一份权重在单槽 65,536 tokens 下完成了这三题，页序列分别为 `[1,2]`、`[1]`、`[1]`，最终 ID 均正确。7 次模型调用中，只有需要继续翻页的那次在请求侧观察到技能提示。这三题用于验证宿主集成。已有模型服务时，指定它实际使用的别名和回环地址，以下命令会在新目录保存逐题结果和 SQLite 账本。
+
+```sh
+PYTHONPATH=. SASE_HERMES_PYTHON=/path/to/hermes/bin/python \
+  python3 tests/test_hermes_host.py --live --base-url http://127.0.0.1:8080/v1 \
+    --model qwen3.5-27b-q4_k_m --output /path/to/new-hermes-run
 ```
 
 ## 协议与验证

@@ -1,0 +1,7 @@
+name: sase
+version: 0.1.0
+description: Apply approved SaSe pagination skills to individual Hermes model requests.
+provides_hooks:
+  - pre_llm_call
+  - pre_api_request
+  - post_llm_call
