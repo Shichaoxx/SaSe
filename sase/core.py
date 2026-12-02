@@ -372,6 +372,11 @@ class Core:
         if location == "request_payload" and not (caps["observeModelRequests"] and caps["confirmExposure"]):
             raise ValueError("host cannot observe exposure at request boundary")
         entry = {"receipt_id": identifier(req, "receipt_id"), "kind": kind, "location": location}
+        if "role" in req or "patch_sha256" in req:
+            patch_hash = hashlib.sha256(assigned["patch"].encode()).hexdigest()
+            if req.get("role") not in ("user", "system") or req.get("patch_sha256") != patch_hash:
+                raise ValueError("receipt requires a role and the digest of the complete assigned patch")
+            entry.update(role=req["role"], patch_sha256=patch_hash)
         if req.get("attempt_id") is not None:
             entry["attempt_id"] = identifier(req, "attempt_id")
         return self._append(assigned["decision_id"], "receipt", entry["receipt_id"], entry)

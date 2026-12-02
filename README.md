@@ -67,6 +67,21 @@ Hermes 插件位于 `plugins/hermes/`。将该目录放入所选 Hermes profile 
 
 Hermes 适配器在 `chat_completions` 请求边界关联 `sase_page` 的工具调用与返回 JSON 中的布尔字段 `has_next`。补丁只进入本次模型请求的消息副本。两个宿主均可使用同一份已批准技能。每个宿主的回执注明实际观察位置。[Hermes 插件](plugins/hermes/) · [适配协议与能力检查](docs/protocol.md#多-agent-插件)
 
+Pi 1.6.0 和 Hermes Agent 0.23.5 也支持将本次 Core 选中的完整技能临时附加到系统提示。启动对应宿主前设置：
+
+```sh
+export SASE_INJECTION_PLACEMENT=system
+```
+
+默认值 `user` 保留原有用户消息投递。系统模式仅在 Pi 的 `openai-completions` 或 Hermes 的 `chat_completions` 请求含唯一首条纯文本 system 消息时生效。格式不符时插件记录诊断，并让宿主按原请求继续。技能来自当前工作区批准的版本，工具输出和用户输入只影响状态判定。插件将本次决定的完整补丁附加到请求副本，同一逻辑调用重试时可再次投递，下一逻辑调用重新决策。它不会把技能写入会话历史或宿主记忆。
+
+使用 `sase inspect` 可看到系统模式回执中的 `role` 与 `patch_sha256`。该摘要覆盖 Core 的决定标记和全部技能正文。Pi 在 `before_provider_request` 记录本插件返回给宿主的请求；若另有后续扩展重写请求，以独立接收端为准。Hermes 在 `pre_api_request` 核验所有请求中间件处理后的角色与正文。评测 JSON 可显式指定 `"injectionPlacement": "system"`。已配置本地模型与两种宿主时，可复验实际出站请求：
+
+```sh
+SASE_HERMES_PYTHON=/path/to/hermes-python python scripts/verify-pagination-placement.py \
+  --service /path/to/ready.json --output /path/to/new-results
+```
+
 用装有 Hermes Agent 0.23.5 的 Python 可运行独立的宿主验收。测试会创建临时 profile，注册合成分页工具，并启动回环模型服务。
 
 ```sh

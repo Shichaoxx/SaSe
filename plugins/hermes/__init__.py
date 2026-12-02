@@ -79,11 +79,14 @@ class Turn:
 
 
 class HermesAdapter:
-    def __init__(self, db, workspace, version, evaluation_policy=None):
+    def __init__(self, db, workspace, version, evaluation_policy=None, placement="user"):
+        if placement not in ("user", "system"):
+            raise ValueError("Unsupported SaSe injection placement")
         self.db = db
         self.workspace = workspace
         self.version = version
         self.evaluation_policy = evaluation_policy
+        self.placement = placement
         self.turns = OrderedDict()
         self.lock = RLock()
 
@@ -113,6 +116,8 @@ class HermesAdapter:
         with self.lock:
             turn = self.turns.get(key)
         messages = request.get("messages") if isinstance(request, dict) else None
+        if turn and self.placement == "system" and api_mode != "chat_completions":
+            logging.getLogger(__name__).warning("System placement requires Hermes chat_completions")
         if (not turn or api_mode != "chat_completions" or not isinstance(messages, list)
                 or not all(isinstance(m, dict) for m in messages)
                 or type(api_call_count) is not int or api_call_count < 1 or not isinstance(api_request_id, str)):
@@ -146,19 +151,40 @@ class HermesAdapter:
                 if self.turns.get(key) is not turn:
                     return
             patch = decision["patch"]
-            if not patch:
+            if decision["assignment"] != "inject" or not patch:
                 return
-            modified = messages if self._contains(messages, patch) else [
-                *messages, {"role": "user", "content": patch}]
+            if self.placement == "system":
+                if not self._leading_system(messages):
+                    logging.getLogger(__name__).warning("System placement requires one leading text system message")
+                    return
+                # 仅从本次 Core 决定读取正文。 / Only the current approved Core decision supplies the suffix.
+                content = messages[0]["content"]
+                suffix = "\n\n" + patch
+                modified = [{**messages[0], "content": content if content.endswith(suffix) else content + suffix},
+                            *messages[1:]]
+            else:
+                modified = messages if self._contains(messages, patch) else [
+                    *messages, {"role": "user", "content": patch}]
             attempt = uuid4().hex
             core.handle(dict(v=1, op="receipt", **scope, decision_id=decision["decision_id"],
-                             receipt_id="context-" + attempt, attempt_id=attempt, kind="delivered", location="context"))
+                             receipt_id="context-" + attempt, attempt_id=attempt, kind="delivered", location="context",
+                             **self._receipt_fields(patch)))
         # 回执关联由 Hermes 回传，跨重试复用调用 ID。 / Trace attempts independently of the frozen call.
         return {"request": {**request, "messages": modified}, "source": "sase",
                 "name": decision["decision_id"], "reason": attempt}
 
     @staticmethod
-    def _contains(messages, patch):
+    def _leading_system(messages):
+        return (isinstance(messages, list) and len(messages) > 0 and isinstance(messages[0], dict)
+                and messages[0].get("role") == "system" and isinstance(messages[0].get("content"), str)
+                and all(isinstance(m, dict) and m.get("role") not in ("system", "developer") for m in messages[1:]))
+
+    def _receipt_fields(self, patch):
+        return {"role": "system", "patch_sha256": _digest(patch)} if self.placement == "system" else {}
+
+    def _contains(self, messages, patch):
+        if self.placement == "system":
+            return self._leading_system(messages) and messages[0]["content"].endswith("\n\n" + patch)
         return isinstance(messages, list) and any(isinstance(m, dict) and m.get("role") == "user"
                                                   and m.get("content") == patch for m in messages)
 
@@ -181,7 +207,8 @@ class HermesAdapter:
                     and decision["patch"] and self._contains(request_messages, decision["patch"])):
                 attempt = trace["reason"]
                 core.handle(dict(v=1, op="receipt", **scope, decision_id=trace["name"], receipt_id="payload-" + attempt,
-                                 attempt_id=attempt, kind="observed", location="request_payload"))
+                                 attempt_id=attempt, kind="observed", location="request_payload",
+                                 **self._receipt_fields(decision["patch"])))
 
 
 def register(ctx):
@@ -195,10 +222,14 @@ def register(ctx):
     db.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     workspace = os.environ.get("SASE_WORKSPACE") or _digest(str(Path.cwd().resolve()))[:24]
     policy = os.environ.get("SASE_EVAL_POLICY")
+    placement = os.environ.get("SASE_INJECTION_PLACEMENT", "user")
+    if placement not in ("user", "system"):
+        logging.getLogger(__name__).warning("Unsupported Hermes SaSe injection placement")
+        return
     if policy is not None and policy not in CATALOG_POLICIES:
         logging.getLogger(__name__).warning("Unsupported Hermes SaSe evaluation policy")
         return
-    adapter = HermesAdapter(db, workspace, version, policy)
+    adapter = HermesAdapter(db, workspace, version, policy, placement)
     ctx.register_hook("pre_llm_call", adapter.begin)
     ctx.register_middleware("llm_request", adapter.request)
     ctx.register_hook("pre_api_request", adapter.observe)

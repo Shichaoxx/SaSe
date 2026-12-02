@@ -39,6 +39,17 @@ class CoreTests(unittest.TestCase):
         data = {"call_id": call, "episode_id": "episode", "as_of_seq": 10, "capabilities": CAPS}
         return self.handle("decide", **(data | kw))
 
+    def test_placement_receipt_binds_entire_patch(self):
+        self.seed()
+        self.fact("goal", "all", 1)
+        self.fact("page", True, 2)
+        decision = self.decide()
+        receipt = dict(decision_id=decision["decision_id"], receipt_id="receipt",
+                       kind="observed", location="request_payload")
+        for extra in ({"role": "system"}, {"role": "system", "patch_sha256": decision["content_hash"]}):
+            with self.assertRaises(ValueError):
+                self.handle("receipt", **receipt, **extra)
+
     def test_three_goals_and_feedback_combinations(self):
         version = self.seed()
         for branch, goal, more, assignment, reason in [

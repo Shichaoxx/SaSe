@@ -248,6 +248,10 @@ export async function runTrial(config) {
       SASE_DB: db, SASE_WORKSPACE: config.workspace, SASE_GOAL: task.goal, SASE_PYTHON: python};
     if (config.arm !== "native") {
       env.SASE_EVAL_POLICY = config.arm;
+      if (config.injectionPlacement !== undefined) {
+        if (!["user", "system"].includes(config.injectionPlacement)) throw new Error("Invalid injection placement");
+        env.SASE_INJECTION_PLACEMENT = config.injectionPlacement;
+      }
       if (config.coreTimeoutMs !== undefined) {
         if (!Number.isSafeInteger(config.coreTimeoutMs) || config.coreTimeoutMs < 1 || config.coreTimeoutMs > 60000) {
           throw new Error("Invalid evaluation IPC timeout");

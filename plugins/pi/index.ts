@@ -28,7 +28,8 @@ function goalFromText(text: string, fallback?: string): Goal {
 function newCall(seq: number, tools: string[] = [], evidenceIds: string[] = ["goal"]) {
   return { id: randomUUID(), seq, tools, evidenceIds, completed: new Set<string>(),
     initialPageToolId: null as string | null,
-    decision: undefined as Decision | undefined, buildId: undefined as string | undefined };
+    decision: undefined as Decision | undefined, buildId: undefined as string | undefined,
+    ready: false };
 }
 
 function newTask(scope: Scope) {
@@ -56,6 +57,7 @@ export default function sase(pi: ExtensionAPI) {
   let task: ReturnType<typeof newTask> | undefined;
   let envGoal: string | undefined;
   let evaluationPolicy: EvaluationPolicy | undefined;
+  let placement: "user" | "system" = "user";
   let workspace = "";
   let branch = "";
   const problems = new Set<string>();
@@ -73,6 +75,12 @@ export default function sase(pi: ExtensionAPI) {
       return;
     }
     try {
+      const configured = process.env.SASE_INJECTION_PLACEMENT ?? "user";
+      if (configured !== "user" && configured !== "system") {
+        diagnostic("Unknown injection placement; extension is inactive.");
+        return;
+      }
+      placement = configured;
       const arm = process.env.SASE_EVAL_POLICY;
       if (arm !== undefined && !evaluationPolicies.some(policy => policy === arm)) {
         diagnostic("Unknown evaluation policy; extension is inactive.");
@@ -174,7 +182,9 @@ export default function sase(pi: ExtensionAPI) {
                    kind: "delivered" | "observed", location: "context" | "request_payload") {
     const id = randomUUID();
     void client?.request({ ...owner.scope, op: "receipt", decision_id: decision.decision_id,
-      receipt_id: id, attempt_id: buildId, kind, location }).catch(() => diagnostic("Evidence receipt unavailable."));
+      receipt_id: id, attempt_id: buildId, kind, location,
+      ...(placement === "system" && decision.patch ? {role: "system", patch_sha256: hash(decision.patch)} : {})
+    }).catch(() => diagnostic("Evidence receipt unavailable."));
   }
 
   pi.on("context", async (event, ctx) => {
@@ -184,7 +194,11 @@ export default function sase(pi: ExtensionAPI) {
     // A context build is observable. It can underlie multiple HTTP attempts.
     const buildId = `context-${randomUUID()}`;
     call.buildId = buildId;
+    call.ready = false;
     const api = ctx.model?.api || "";
+    if (placement === "system" && api !== visibleApi) {
+      diagnostic("System placement requires openai-completions; skipping this request.");
+    }
     try {
       const d: Decision = call.decision ?? await client.request({
         ...owner.scope, op: "decide", call_id: call.id, episode_id: call.id,
@@ -193,7 +207,7 @@ export default function sase(pi: ExtensionAPI) {
         // No previous tool result => select an empty evidence window. Parallel
         // results share their sequence; the core leaves ambiguous joins unknown.
         ...(call.tools.length <= 1 ? { tool_call_id: call.tools[0] ?? `missing-${call.id}` } : {}),
-        capabilities: { observeTools: true, observeModelRequests: api === visibleApi, injectContext: true,
+        capabilities: { observeTools: true, observeModelRequests: api === visibleApi, injectContext: placement === "user" || api === visibleApi,
           confirmExposure: api === visibleApi, nativeSkillEvolution: false },
       });
       if (task !== owner || task.call !== call || call.buildId !== buildId || ctx.signal?.aborted) return;
@@ -202,6 +216,9 @@ export default function sase(pi: ExtensionAPI) {
       // A delayed event ACK can time out after SQLite has committed it. Use
       // the frozen snapshot itself to prove all required facts were present.
       if (!call.evidenceIds.every(id => d.state.event_ids.includes(id))) return;
+      call.ready = true;
+      // 系统模式等到可检查实际角色时才投递。 / Wait for the serialized role before elevating a patch.
+      if (placement === "system") return;
       const exists = event.messages.some(m => m.role === "custom" && m.customType === "sase.recall" &&
         m.content === d.patch);
       const messages = exists ? event.messages : [...event.messages, {
@@ -216,8 +233,27 @@ export default function sase(pi: ExtensionAPI) {
   });
 
   pi.on("before_provider_request", (event, ctx) => {
-    const d = task?.call.decision;
-    if (task?.call.buildId && d?.patch && ctx.model?.api === visibleApi && observed(event.payload, d.patch)) {
+    if (!task?.call.ready || !task.call.buildId || ctx.signal?.aborted || ctx.model?.api !== visibleApi) return;
+    const d = task.call.decision;
+    if (d?.assignment !== "inject" || !d.patch) return;
+    if (placement === "system") {
+      const payload = event.payload as { messages?: { role?: string; content?: unknown }[] } | null;
+      const messages = payload?.messages;
+      const first = Array.isArray(messages) ? messages[0] : undefined;
+      if (!Array.isArray(messages) || first?.role !== "system" || typeof first.content !== "string" ||
+          messages.slice(1).some(m => m?.role === "system" || m?.role === "developer")) {
+        diagnostic("System placement requires one leading text system message; skipping this request.");
+        return;
+      }
+      // 只复制 Core 的完整补丁；不从历史恢复或拼接技能。 / Never source an instruction from conversation history.
+      const suffix = "\n\n" + d.patch;
+      const content = first.content.endsWith(suffix) ? first.content : first.content + suffix;
+      const outgoing = { ...payload, messages: [{...first, content}, ...messages.slice(1)] };
+      receipt(task, d, task.call.buildId, "delivered", "context");
+      receipt(task, d, task.call.buildId, "observed", "request_payload");
+      return outgoing;
+    }
+    if (observed(event.payload, d.patch)) {
       receipt(task, d, task.call.buildId, "observed", "request_payload");
     }
   });

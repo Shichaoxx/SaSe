@@ -24,6 +24,12 @@ npm run demo -- --case=all-more --keep-evidence
 
 Hermes 的三个场景依次产生 3、2、2 次 HTTP 请求。继续翻页的场景在第二次请求携带一份技能提示，其余请求均无提示。测试分别检查模型接收的请求、Core 中的 `context` 与 `request_payload` 回执，以及 Hermes 返回的会话消息。这个用例在临时 profile 中关闭原生记忆并只启用分页工具。启用宿主记忆后的行为另按跨宿主实验协议验证。[宿主适配协议](protocol.md#多-agent-插件)
 
+### 系统消息投递
+
+运行 `20261202-pagination-role-audit/plugin-live` 使用 Qwen3.5-27B Q4_K_M、单槽 65,536 上下文、任务种子 `120248`。Pi 1.6.0 和 Hermes 0.23.5 均通过实际插件入口，各做一道应停止、一道应继续的题。四题的下一步动作和严格终局均正确。独立回环接收端逐字节转发请求，10 次均收到 HTTP 200；四份技能仅在各自第 2 次请求的首条系统消息中完整出现。两道继续题的第 3 次请求均已移除技能。每次都核对了批准版本、决策 ID 与完整补丁的 SHA-256。[被动转发与核验脚本](../scripts/verify-pagination-placement.py) · [运行方式](../README.md#接入-hermes-agent)
+
+默认的 `user` 模式与显式的 `system` 模式分别测试。Pi 测试覆盖伪造技能头、缺少有效系统消息、重试与下一次调用；Hermes 同时核对中间件执行后实际可见的消息。四次实机运行验证了插件投递及生命周期。比较两种位置对模型成绩的影响另有同题三组试验。[Pi 边界测试](../plugins/pi/boundaries.test.mjs) · [Hermes 宿主测试](../tests/test_hermes_eval.py) · [留出集位置对照](evaluation.md#留出集的位置与格式对照)
+
 ## 功能与故障验证
 
 测试覆盖三个不同的目标与反馈组合。获取全部数据且仍有下一页时注入 `paginate`。将反馈改为末页，或将目标改为只取第一页，均会跳过。每种情况都核对状态快照、源事件引用、技能版本和决策理由。

@@ -179,6 +179,9 @@ def prepare_profile(profile, treated):
     enabled = ["sase-fixture"]
     if treated:
         shutil.copytree(ROOT / "plugins/hermes", profile / "plugins/sase", ignore=shutil.ignore_patterns("__pycache__"))
+        # 固定评测的系统提示先生成，随后实际插件才能附加技能。 / Normalize the fixture prompt before SaSe runs.
+        with (profile / "plugins/sase/plugin.yaml").open("a") as manifest:
+            manifest.write("\nrequires_plugins: [sase-fixture]\n")
         enabled.append("sase")
     (profile / "config.yaml").write_text(json.dumps({"plugins": {"enabled": enabled},
         "tools": {"tool_search": {"enabled": "off", "defer": []}}}))
@@ -195,6 +198,7 @@ def run(cfg, node):
     os.environ.update(SASE_DB=str(db), SASE_WORKSPACE=workspace)
     if treated:
         os.environ["SASE_EVAL_POLICY"] = arm
+        os.environ["SASE_INJECTION_PLACEMENT"] = cfg.get("injectionPlacement", "user")
         db.parent.mkdir(parents=True, exist_ok=True)
         with closing(Core(str(db))) as core:
             versions = []
@@ -291,6 +295,7 @@ def evaluate(cfg, profiles, node, seen, workers):
     timeout = cfg.get("timeoutMs", 120000)
     url = urlsplit(cfg["baseUrl"])
     if (cfg["arm"] not in ("native", *POLICIES) or not isinstance(cfg["workspace"], str) or not cfg["workspace"]
+            or cfg.get("injectionPlacement", "user") not in ("user", "system")
             or not isinstance(cfg["model"], str) or not cfg["model"] or not task.get("task_id")
             or not isinstance(task["prompt"], str) or task.get("goal") not in ("first", "all")
             or not isinstance(task["pages"], list) or not task["pages"]
