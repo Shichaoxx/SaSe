@@ -4,6 +4,9 @@ import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// SQLite 默认允许等待写锁 5 秒。 / SQLite's default write-lock timeout is five seconds.
+const SHUTDOWN_GRACE_MS = 5000;
+
 export class CoreClient {
   #child;
   #pending = new Map();
@@ -75,9 +78,9 @@ export class CoreClient {
 
   async close() {
     this.#closed = true;
-    // EOF drains queued evidence before exit. A stuck child has a bounded grace period.
+    // 模型可先继续，退出时仍需排空已送达的事实。 / Drain writes even if their foreground ACK expired.
     this.#child.stdin.end();
-    const timer = setTimeout(() => this.#child.kill('SIGKILL'), this.timeoutMs);
+    const timer = setTimeout(() => this.#child.kill('SIGKILL'), Math.max(SHUTDOWN_GRACE_MS, this.timeoutMs));
     try { await this.#finished; }
     finally { clearTimeout(timer); }
   }
