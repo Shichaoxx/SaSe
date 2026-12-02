@@ -35,6 +35,21 @@ class TaskScoringTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cases(0, 0)
 
+    def test_local_and_global_outcomes_use_only_linked_complete_windows(self):
+        tasks = cases(11, 2)
+        outcomes = [(True, True), (True, False), (False, True), (False, False), (None, False)]
+        observations = [observed(task, "gated", opportunity_outcomes={
+            "proximal": {"value": local}, "distal": {"value": final},
+        }) for task, (local, final) in zip(tasks, outcomes)]
+        summary = summarize(tasks, observations)
+        group = next(g for g in summary["groups"] if g["arm"] == "gated" and g["task_type"] == "overall")
+        self.assertEqual(group["planned"], 6)
+        self.assertEqual(group["first_page_outcomes"], {
+            "linked": 5, "both_known": 4, "both_success": 1, "local_only": 1, "global_only": 1, "both_failed": 1,
+        })
+        self.assertIn("仅全局成功", report(summary))
+        self.assertNotIn("首页决策与任务结果", report(summarize(tasks, [observed(tasks[0])])))
+
     def test_sparse_profiles_have_distinct_namespaces_and_frozen_basic_manifest(self):
         basic = cases(7, 3)
         self.assertEqual(cases(7, 3, profile="basic"), basic)

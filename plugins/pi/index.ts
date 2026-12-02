@@ -6,8 +6,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { CoreClient } from "./client.mjs";
+import { soleFirstPageRequest } from "./first-page.mjs";
 
 type Goal = "all" | "first" | "unknown";
+const evaluationPolicies = ["gated", "fixed", "catalog_fixed", "catalog_static", "catalog_dynamic"] as const;
+type EvaluationPolicy = typeof evaluationPolicies[number];
 type Scope = { workspace: string; session: string; run: string; branch: string };
 type Decision = { decision_id: string; assignment: "inject" | "skip"; patch: string | null;
   state: { event_ids: string[] } };
@@ -24,6 +27,7 @@ function goalFromText(text: string, fallback?: string): Goal {
 
 function newCall(seq: number, tools: string[] = [], evidenceIds: string[] = ["goal"]) {
   return { id: randomUUID(), seq, tools, evidenceIds, completed: new Set<string>(),
+    initialPageToolId: null as string | null,
     decision: undefined as Decision | undefined, buildId: undefined as string | undefined };
 }
 
@@ -51,7 +55,7 @@ export default function sase(pi: ExtensionAPI) {
   let client: CoreClient | undefined;
   let task: ReturnType<typeof newTask> | undefined;
   let envGoal: string | undefined;
-  let evaluationPolicy: "gated" | "fixed" | undefined;
+  let evaluationPolicy: EvaluationPolicy | undefined;
   let workspace = "";
   let branch = "";
   const problems = new Set<string>();
@@ -70,11 +74,11 @@ export default function sase(pi: ExtensionAPI) {
     }
     try {
       const arm = process.env.SASE_EVAL_POLICY;
-      if (arm !== undefined && arm !== "gated" && arm !== "fixed") {
+      if (arm !== undefined && !evaluationPolicies.some(policy => policy === arm)) {
         diagnostic("Unknown evaluation policy; extension is inactive.");
         return;
       }
-      evaluationPolicy = arm;
+      evaluationPolicy = arm as EvaluationPolicy | undefined;
       workspace = process.env.SASE_WORKSPACE || hash(realpathSync(ctx.cwd)).slice(0, 24);
       branch = ctx.sessionManager.getLeafId() || "root";
       envGoal = event.reason === "startup" ? process.env.SASE_GOAL : undefined;
@@ -125,6 +129,12 @@ export default function sase(pi: ExtensionAPI) {
     envGoal = undefined;
   });
 
+  pi.on("message_end", ({message}) => {
+    if (evaluationPolicy?.startsWith("catalog_") && task?.call.seq === 0 && message.role === "assistant") {
+      task.call.initialPageToolId = soleFirstPageRequest(message);
+    }
+  });
+
   pi.on("tool_execution_end", event => {
     if (!client || !task || event.parentToolCallId) return;
     const owner = task;
@@ -139,8 +149,10 @@ export default function sase(pi: ExtensionAPI) {
     if (evaluationPolicy && value !== "unknown") {
       const page = event.result?.details?.page;
       if (Number.isSafeInteger(page) && page > 0) {
+        const first = page === 1 && (!evaluationPolicy.startsWith("catalog_") ||
+          (call.seq === 0 && call.initialPageToolId === event.toolCallId));
         void client.request({ ...source, event_id: `${ref}.position`, kind: "first_page",
-          value: page === 1 }).catch(() => diagnostic("Page position acknowledgement unavailable."));
+          value: first }).catch(() => diagnostic("Page position acknowledgement unavailable."));
       }
     }
     void client.request({ ...source, event_id: ref, kind: "page", value }).catch(() => {

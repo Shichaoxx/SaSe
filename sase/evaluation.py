@@ -177,6 +177,23 @@ def _pair(left, right, pairs):
     }
 
 
+def _window_counts(windows):
+    """Count linked decisions separately from trials with two known outcomes."""
+    known = Counter()
+    linked = 0
+    for window in windows:
+        if window is None:
+            continue
+        linked += 1
+        local = window["proximal"]["value"]
+        global_success = window["distal"]["value"]
+        if type(local) is bool and type(global_success) is bool:
+            known[local, global_success] += 1
+    return {"linked": linked, "both_known": sum(known.values()),
+            "both_success": known[True, True], "local_only": known[True, False],
+            "global_only": known[False, True], "both_failed": known[False, False]}
+
+
 def summarize(tasks, observations, arms=ARMS):
     """Use the planned grid as denominator, including missing/unstarted trials."""
     tasks = list(tasks)
@@ -193,6 +210,8 @@ def summarize(tasks, observations, arms=ARMS):
 
     trials = {}
     failures = []
+    windows = {key: obs["opportunity_outcomes"] for key, (obs, _) in seen.items()
+               if "opportunity_outcomes" in obs}
     for task in tasks:
         for arm in arms:
             key = (task["task_id"], arm)
@@ -228,6 +247,8 @@ def summarize(tasks, observations, arms=ARMS):
                 "success_rate_scored": wins / len(graded) if graded else None,
                 "success_rate_bounds": [wins / len(rows), (wins + missing) / len(rows)],
             }
+            if windows and arm != "native":
+                group["first_page_outcomes"] = _window_counts(windows.get((i, arm)) for i in ids)
             answers = [r["answer_diagnostics"] for r in rows if r["answer_diagnostics"] is not None]
             group.update({
                 "answer_observed": len(answers),
@@ -296,6 +317,19 @@ def report(summary):
                      f"{row['token_pairs']} | {_number(row['mean_token_delta'])} |")
     lines.extend(["", "差值仅使用同一任务上双侧均已评分的配对。"
                   "Token 差值还要求双方都有用量记录。结果描述本批任务、模型与运行配置。"])
+    windows = [g for g in summary["groups"] if "first_page_outcomes" in g]
+    if windows:
+        lines.extend(["", "## 首页决策与任务结果", "",
+                      "每次运行最多关联一个首页决策。局部成功表示下一条模型回复采取了状态要求的动作，"
+                      "全局成功沿用严格任务评分。最后四列只统计两个结果均可观测的决策，"
+                      "同时包含分配技能和跳过技能的机会。", "",
+                      "| 任务 | 策略 | 计划 | 关联决策 | 两项均可观测 | 均成功 | 仅局部成功 | 仅全局成功 | 均失败 |",
+                      "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"])
+        for group in windows:
+            w = group["first_page_outcomes"]
+            lines.append(f"| {group['task_type']} | {group['arm']} | {group['planned']} | {w['linked']} | "
+                         f"{w['both_known']} | {w['both_success']} | {w['local_only']} | "
+                         f"{w['global_only']} | {w['both_failed']} |")
     # Previously saved summary.json has no diagnostics section.
     if all("answer_observed" in row for row in summary["groups"]):
         lines.extend(["", "## 工具覆盖与最终回答", "",

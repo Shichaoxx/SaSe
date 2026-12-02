@@ -18,6 +18,9 @@ UNKNOWN = "unknown"
 POLICY = "pagination-v1"
 FIXED_EVAL_POLICY = "eval-fixed-first-page-v1"
 GATED_EVAL_POLICY = "eval-gated-first-page-v1"
+CATALOG_SKILLS = ("paginate-continue", "paginate-stop")
+CATALOG_POLICIES = {f"catalog_{mode}": f"eval-catalog-{mode}-first-page-v1"
+                    for mode in ("fixed", "static", "dynamic")}
 MISSING_REASONS = {"unknown", "unavailable", "not_observed", "not_scored",
                    "not_applicable", "cancelled", "timeout", "missing"}
 
@@ -232,6 +235,11 @@ class Core:
             return "unsupported_capabilities"
         if first is not True or type(state["has_next"]) is not bool:
             return "not_first_page"
+        if "catalog_candidates" in state:
+            if state["goal"] == UNKNOWN or state.get("initial_goal") == UNKNOWN:
+                return "unknown_state"
+            if None in state["catalog_candidates"].values():
+                return "incomplete_approved_catalog"
         if not skill:
             return "no_approved_skill"
 
@@ -243,9 +251,35 @@ class Core:
             if record["policy_version"] == policy and record["eligibility"]:
                 return "fixed_already_assigned" if policy == FIXED_EVAL_POLICY else "opportunity_used"
         state["evaluation_opportunity"] = True
+        if "catalog_candidates" in state:
+            state["selected_skill"] = skill["name"]
+            return "catalog_selected"
         if policy == FIXED_EVAL_POLICY:
             return "fixed_first_page"
         return self._reason(state, caps, skill)
+
+    def _catalog_choice(self, arm, workspace, stream, state):
+        rows = self.db.execute("""SELECT s.* FROM active a JOIN skills s
+            ON a.workspace=s.workspace AND a.version=s.version
+            WHERE a.workspace=? AND a.name IN (?, ?)""", (workspace, *CATALOG_SKILLS))
+        candidates = {row["name"]: row for row in rows}
+        state["catalog_candidates"] = {name: candidates[name]["version"] if name in candidates else None
+                                       for name in CATALOG_SKILLS}
+        state["selected_skill"] = None
+        if arm == "catalog_fixed":
+            return candidates.get("paginate-continue")
+        if arm == "catalog_static":
+            # 同序冲突或缺失的初始目标保持未知。 / Keep an ambiguous or missing initial goal unknown.
+            first_seq = self.db.execute("""SELECT MIN(seq) FROM events
+                WHERE stream=? AND kind='goal' AND seq<=?""", (stream, state["as_of_seq"])).fetchone()[0]
+            initial = self._latest(stream, "goal", first_seq) if first_seq is not None else []
+            values = {json.loads(row["value"]) for row in initial}
+            state["initial_goal"] = values.pop() if len(values) == 1 else UNKNOWN
+            state["event_ids"].extend(row["event_id"] for row in initial if row["event_id"] not in state["event_ids"])
+            proceed = state["initial_goal"] == "all"
+        else:
+            proceed = state["goal"] == "all" and state["has_next"] is True
+        return candidates.get("paginate-continue" if proceed else "paginate-stop")
 
     def _decide(self, req, workspace):
         scope = {key: identifier(req, key) for key in SCOPE}
@@ -268,19 +302,24 @@ class Core:
         caps = {k: caps[k] for k in CAPABILITIES}
         tool = identifier(req, "tool_call_id") if "tool_call_id" in req else None
         arm = req.get("evaluation_policy")
-        if arm not in (None, "gated", "fixed"):
+        if arm not in (None, "gated", "fixed", *CATALOG_POLICIES):
             raise ValueError("unknown evaluation policy")
         state = self._project(stream, seq, tool, current_page_only=arm is not None)
-        skill = self.db.execute("""SELECT s.* FROM active a JOIN skills s
-            ON a.workspace=s.workspace AND a.version=s.version
-            WHERE a.workspace=? AND a.name='paginate'""", (workspace,)).fetchone()
+        if arm in CATALOG_POLICIES:
+            skill = self._catalog_choice(arm, workspace, stream, state)
+        else:
+            skill = self.db.execute("""SELECT s.* FROM active a JOIN skills s
+                ON a.workspace=s.workspace AND a.version=s.version
+                WHERE a.workspace=? AND a.name='paginate'""", (workspace,)).fetchone()
         if arm is None:
             reason = self._reason(state, caps, skill)
             policy = POLICY
         else:
-            policy = FIXED_EVAL_POLICY if arm == "fixed" else GATED_EVAL_POLICY
+            policy = CATALOG_POLICIES.get(arm, FIXED_EVAL_POLICY if arm == "fixed" else GATED_EVAL_POLICY)
             reason = self._evaluation_reason(state, stream, caps, skill, policy)
-        inject = reason in ("continue_pagination", "fixed_first_page")
+        inject = reason in ("continue_pagination", "fixed_first_page", "catalog_selected")
+        if arm in CATALOG_POLICIES and not inject:
+            skill = None
         decision_id = uuid4().hex
         version = skill["version"] if skill else None
         record = {

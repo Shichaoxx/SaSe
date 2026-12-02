@@ -71,6 +71,10 @@ sequenceDiagram
 
 `inspect` 在至少有一条 `observed` 回执时将汇总曝光状态标为 `observed`，应结合回执位置解释。Pi 的 `context` 和 `request_payload` 使用同一上下文构建的 `attempt_id`。测试 provider 为每个实际 HTTP 尝试独立编号，一次上下文构建可能对应多个传输尝试。进入下一次逻辑模型调用时，适配器重新投影状态并获取新决定。
 
-分页策略记录 `randomized=false`、`propensity=null`。账本支持重放和描述性评估。估计技能的因果效用需要对照实验。适配器仅发送允许的目标枚举、页状态、标识及版本，工具原文、游标、认证头和完整请求载荷留在宿主侧。技能正文随显式导入保存在工作区技能库中。
+分页策略记录 `randomized=false`、`propensity=null`。一次决定可以有多条回执和两个结果窗口。按 `decision_id` 关联时，同一逻辑调用的重试只算一次分配。应分别列出观察到请求、看清下一步动作和有严格终局的数量。随机化同题各组的执行顺序后，仍可能观察到同一动作对应不同终局。要估计动作的因果贡献，需要独立控制该动作。当前 Core 记录窗口证据，信用更新规则仍待验证。[两种结果的定义](evaluation.md#将一次决定对应到两个结果)
+
+适配器仅发送允许的目标枚举、页状态、标识及版本，工具原文、游标、认证头和完整请求载荷留在宿主侧。技能正文随显式导入保存在工作区技能库中。
 
 配对评估可以在 `decide` 中显式指定 `evaluation_policy` 为 `fixed` 或 `gated`。适配器额外提交 `kind=first_page` 布尔事实，并用相同的序号与工具调用 ID 关联分页反馈。评估账本中的 `eligibility` 表示是否具有本次干预机会；合格的 Gated 决策也可能选择跳过。每个运行只消费一次成功首页结果对应的机会。[评估协议](evaluation.md)
+
+多候选分页实验可显式指定 `catalog_fixed`、`catalog_static` 或 `catalog_dynamic`。三者在可唯一归属的首次首页后消费一次机会，使用同一工作区内批准的 `paginate-continue` 与 `paginate-stop`。决定中的 `state.catalog_candidates` 保存各候选版本，`state.selected_skill` 保存实际选中的名称。缺少已批准的候选时记录跳过原因。

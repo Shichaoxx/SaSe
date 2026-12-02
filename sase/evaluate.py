@@ -12,8 +12,8 @@ import tempfile
 from urllib.parse import urlsplit
 
 from .calibration import calibration_report, calibration_result
-from .core import parse_skill
-from .evaluation import ARMS, cases, report, summarize
+from .core import Core, parse_skill
+from .evaluation import ARMS, cases, report, score, summarize
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +35,38 @@ def write_json(path, value):
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temp.replace(path)
+
+
+def record_outcomes(db, workspace, task, observation):
+    if observation["arm"] == "native" or not db.is_file():
+        return None
+    core = Core(db)
+    try:
+        scope = {"v": 1, "workspace": workspace}
+        eligible = [d for d in core.handle({**scope, "op": "inspect"})["decisions"] if d["eligibility"]]
+        if len(eligible) != 1:
+            return None
+        decision = eligible[0]
+        decision_id = decision["decision_id"]
+        action = next((d.get("next_action", "unknown") for d in observation.get("decisions", [])
+                       if d["decision_id"] == decision_id), "unknown")
+        goal, has_next = decision["state"]["goal"], decision["state"]["has_next"]
+        proximal = None
+        if goal in ("all", "first") and type(has_next) is bool and action in ("stop", "next_page", "other_tools"):
+            expected = "next_page" if goal == "all" and has_next else "stop"
+            proximal = action == expected
+        distal = score(task, observation)["success"]
+        missing = {"cancelled": "cancelled", "output_limit": "not_scored", "provider_error": "unavailable"}
+        proximal_reason = missing.get(action, "timeout" if observation.get("error") == "timeout" else "not_observed")
+        outcomes = {"decision_id": decision_id, "next_action": action}
+        for window, value, reason in (("proximal", proximal, proximal_reason), ("distal", distal, "not_scored")):
+            entry = core.handle({**scope, "op": "outcome", "decision_id": decision_id,
+                                 "outcome_id": "first-page-v1-" + window, "window": window,
+                                 "value": value, "missing_reason": reason if value is None else None})
+            outcomes[window] = {k: entry[k] for k in ("value", "missing_reason")}
+        return outcomes
+    finally:
+        core.close()
 
 
 def fingerprints():
@@ -80,6 +112,8 @@ def run(args):
         "skill_version": skill_version, "tasks": tasks, "order": order,
         "source_sha256": fingerprints(),
     }
+    if not args.calibrate_native:
+        manifest["outcome_windows"] = "first-page-v1"
     write_json(out / "manifest.json", manifest)
     observations = []
     print(f"{mode}, {model}, {len(order)} trials → {out}", flush=True)
@@ -103,7 +137,12 @@ def run(args):
             except (OSError, ValueError, subprocess.SubprocessError):
                 observation = {**trial, "error": "runner_error"}
             observations.append(observation)
-            write_json(out / "observations.json", observations)
+            try:
+                if trial["arm"] != "native":
+                    observation["opportunity_outcomes"] = record_outcomes(
+                        out / "ledger.sqlite3", workspace, indexed[trial["task_id"]], observation)
+            finally:
+                write_json(out / "observations.json", observations)
             print(f"[{n}/{len(order)}] {workspace}  {observation.get('error') or 'completed'}", flush=True)
     finally:
         summary = summarize(tasks, observations, arms)

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 
+from sase.core import Core
 from sase.evaluate import schedule
 from sase.evaluation import ARMS, cases
 
@@ -84,3 +85,20 @@ class PairedRunTests(unittest.TestCase):
                 self.assertTrue(all(d["exposure_status"] == "observed" for d in injected))
                 if trial["arm"] == "native":
                     self.assertEqual([], trial["decisions"])
+                    self.assertNotIn("opportunity_outcomes", trial)
+                    continue
+                outcome = trial["opportunity_outcomes"]
+                expected_action = "next_page" if tasks[trial["task_id"]]["task_type"] == "all-more" else "stop"
+                self.assertEqual(expected_action, outcome["next_action"])
+                core = Core(batch / "ledger.sqlite3")
+                try:
+                    decisions = core.handle({"v": 1, "op": "inspect", "workspace": trial["trace_ref"]})["decisions"]
+                finally:
+                    core.close()
+                opportunity, = [d for d in decisions if d["eligibility"]]
+                self.assertEqual(outcome["decision_id"], opportunity["decision_id"])
+                self.assertEqual(len(opportunity["outcomes"]), 2)
+                self.assertTrue(all(not d["outcomes"] for d in decisions if not d["eligibility"]))
+                for window in ("proximal", "distal"):
+                    self.assertEqual(outcome[window], {"value": True, "missing_reason": None})
+                    self.assertIs(opportunity[window + "_outcome"]["value"], True)
