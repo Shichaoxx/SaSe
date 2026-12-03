@@ -195,3 +195,11 @@ PYTHONPATH=. python scripts/appworld-host.py --task-id DEV_TASK_ID --host pi --a
 在 v0.1.3 的四道固定零售任务（0、24、48、72）上，两模型共享 Qwen 用户模拟器，使用 Hermes Native，各题各跑一次（种子 `300`）。Qwen3.5-27B Q4_K_M 通过 4/4，Mistral Small 3.2 24B Q4_K_M 通过 1/4。八条对话的官方重放评分与首次一致。第 0、48、72 题均未配置必传信息，官方评分器自动给出 `COMMUNICATE=1`；Mistral 在这三题的数据库终态得 0。只有第 24 题实际检查了两项须向顾客传达的信息，两模型均通过两项检查与整题。这里有实质沟通检验的任务分母为 1。[固定版本的沟通评分器](https://github.com/sierra-research/tau2-bench/blob/5ba9e3e56db57c5e4114bf7f901291f09b2c5619/src/tau2/evaluator/evaluator_communicate.py#L27-L45) · [复评入口](../scripts/tau2-batch.py)
 
 下一轮预注册沿用这四题，每题在全新的零售世界中分别运行 Native、Static 和 Dynamic，共 12 场。客服固定为 Hermes 上的 Mistral 24B Q4_K_M，官方顾客模拟器固定用 Qwen3.5-27B Q4_K_M。三组观察同一个机会：官方工具返回后，顾客首次向客服发来的非终止消息。Native 仅记录机会；Static 按顾客最初的诉求选技能，Dynamic 按当前顾客消息和最近工具结果选技能。后两组共用三份批准正文和临时系统消息位置。每题分别报告紧接着的动作、能核对的工具结果、官方数据库终态、实际沟通检查项和整题得分。四题均计入每组终局分母，包括没有投递机会的对话。工具返回成功只说明调用执行成功，业务动作是否满足顾客目标仍要核对官方评分。该对照覆盖四道已经观察过的开发题。
+
+完成 12 场并生成官方复评的 `finished.json` 后，可以从 SaSe-dev 用同一条命令分析四卡或双卡结果。将参数指向含 `run.json`、`rescore.json` 和 `trials/` 的结果目录。
+
+```sh
+python3 scripts/tau2-compare-report.py /path/to/completed-retail-results
+```
+
+脚本在结果目录生成 `compare-report.md` 与 `compare-report.json`，也可用 `--output-dir DIR` 另存。逐题表使用官方整题得分。下一步动作按可核验的参考工具、参数和必要写入顺序分类，未能机械判定的回答单列。必要写操作按整段对话去重，每臂共四项，其中 72 号题占两项。报告另列 24 号题的写调用、工具回执和最终数据库状态，便于识别误写与随后恢复的情况。[离线报告脚本](../scripts/tau2-compare-report.py)
