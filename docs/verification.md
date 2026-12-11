@@ -2,6 +2,12 @@
 
 本报告覆盖 Pi 1.6.0 的 `openai-completions` 接口和 Hermes Agent 0.23.5 的 `chat_completions` 中间件。测试通过真实宿主加载插件并执行工具循环。回环地址上的确定性 provider 返回工具调用，并在接收端核对技能补丁。技能对模型任务成功率的影响另用同题配对评估测量。
 
+## 真实模型对照
+
+将支持工具调用的本地 OpenAI-compatible 服务绑定在回环地址。在 `sase-dev` 中设置 `SASE_PYTHON` 为当前 Python，使用 `SASE_COMPARE_MODEL` 指定模型，使用 `SASE_COMPARE_PROVIDER` 指定服务的 `/v1/chat/completions` 地址。执行 `node scripts/compare-recall.mjs <新的运行目录>`。
+
+三组分别禁用扩展、在工具反馈后固定提示、按状态召回。每类分页场景用五个固定样例，三组共 45 次运行。判分核对实际翻过的页与终局返回的记录 ID。账本在本地临时盘写入，运行结束后把一致的 SQLite 快照和样例、调用证据、模型设置、源文件哈希及指标归档到运行目录。对照结果只覆盖本次指定模型和分页任务。
+
 ## 复现
 
 在仓库根目录安装锁定依赖，然后运行验收与性能测试。依赖就绪后，所有测试都使用本地资源。故障测试依赖 POSIX 进程信号。
