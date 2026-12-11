@@ -1,0 +1,276 @@
+{
+  "protocol": "tau2-retail-first-customer-after-tool-v1",
+  "registered_utc": "2026-12-02T16:32:55.670025+00:00",
+  "task_ids": [
+    "0",
+    "24",
+    "48",
+    "72"
+  ],
+  "arms": [
+    "native",
+    "static",
+    "dynamic"
+  ],
+  "agent_model": "mistral",
+  "user_model": "qwen",
+  "schedule": [
+    [
+      "48",
+      "dynamic"
+    ],
+    [
+      "0",
+      "native"
+    ],
+    [
+      "72",
+      "static"
+    ],
+    [
+      "24",
+      "dynamic"
+    ],
+    [
+      "48",
+      "native"
+    ],
+    [
+      "0",
+      "static"
+    ],
+    [
+      "72",
+      "dynamic"
+    ],
+    [
+      "24",
+      "static"
+    ],
+    [
+      "48",
+      "static"
+    ],
+    [
+      "0",
+      "dynamic"
+    ],
+    [
+      "72",
+      "native"
+    ],
+    [
+      "24",
+      "native"
+    ]
+  ],
+  "max_steps": 60,
+  "max_errors": 10,
+  "max_tokens_per_response": 768,
+  "temperature": 0,
+  "seed": 300,
+  "concurrent_conversations": 1,
+  "host": "Hermes Agent 0.23.5",
+  "simulator": "official tau2 UserSimulator",
+  "dataset": "retail",
+  "upstream_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+  "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+  "tau_source": "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3",
+  "hermes_source": "@ORIGINAL_HOME@/tools/hermes-agent-v0.23.5",
+  "tau_python": "@ORIGINAL_DATA@/envs/sase-tau2-v0.1.3/bin/python",
+  "hermes_python": "@ORIGINAL_DATA@/envs/sase-hermes-0.23.5/bin/python",
+  "external_sha256": {
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/pdm.lock": "aa3571ae84e7b6cd7e7b6f6936d5996b3c787a1f6b06f78c1c69e4db07a33524",
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/data/tau2/domains/retail/tasks.json": "76e1fa649a359bef2d2fd30eae834b99d261d84e2e5d364856f6632fdf778dfd",
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/data/tau2/domains/retail/db.json": "413a65160adbdb5fde0ffc0015c49b6d70250b10c18128de169b597af7766765",
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/data/tau2/domains/retail/policy.md": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+    "@ORIGINAL_HOME@/tools/hermes-agent-v0.23.5/run_agent.py": "aa83627f2afaf35a12b6b905a07de31c96e825dc0fa22cb8533b0300135dbd2d",
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/src/tau2/orchestrator/orchestrator.py": "dad3814127f77c0490bdccc0701076a9f5ee0655cbf7a744ecb92b037522bd17",
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/src/tau2/evaluator/evaluator.py": "1d4ad6cc78edce5d0db415418f8344b2e137f7924ebcebeac6ce980efa0d311f",
+    "@ORIGINAL_HOME@/tools/tau2-bench-v0.1.3/src/tau2/user/user_simulator.py": "ecfb0f40868b6a4255b41d2253d74dc59d56a5f658417968fdac79659831a210"
+  },
+  "services": {
+    "qwen": {
+      "model": "qwen3.5-27b-q4_k_m",
+      "sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+      "weights": "@ORIGINAL_DATA@/models/qwen/qwen3.5-27b-q4_k_m/Qwen3.5-27B-Q4_K_M.gguf",
+      "argv": [
+        "@ORIGINAL_HOME@/tools/llama.cpp-b12823/build-cuda86/bin/llama-server",
+        "-m",
+        "<weight>",
+        "--alias",
+        "qwen3.5-27b-q4_k_m",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "<port>",
+        "--no-webui",
+        "--cors-origins",
+        "localhost",
+        "--jinja",
+        "--reasoning",
+        "off",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}",
+        "--temp",
+        "0",
+        "--seed",
+        "42",
+        "--parallel",
+        "1",
+        "--ctx-size",
+        "65536",
+        "--predict",
+        "768",
+        "--threads",
+        "4",
+        "--threads-batch",
+        "4",
+        "--batch-size",
+        "128",
+        "--ubatch-size",
+        "64",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--cache-ram",
+        "0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "2200",
+        "--fit-ctx",
+        "65536",
+        "--log-verbosity",
+        "2",
+        "--split-mode",
+        "layer",
+        "--tensor-split",
+        "0.58,0.42"
+      ],
+      "binary_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+      "logical_split": "0.58,0.42"
+    },
+    "mistral": {
+      "model": "mistral-small-3.2-24b-instruct-2506-q4_k_m",
+      "sha256": "a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c",
+      "weights": "@ORIGINAL_DATA@/models/mistral/mistral-small-3.2-24b-instruct-2506-q4_k_m/Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
+      "argv": [
+        "@ORIGINAL_HOME@/tools/llama.cpp-b12823/build-cuda86/bin/llama-server",
+        "-m",
+        "<weight>",
+        "--alias",
+        "mistral-small-3.2-24b-instruct-2506-q4_k_m",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "<port>",
+        "--no-webui",
+        "--cors-origins",
+        "localhost",
+        "--jinja",
+        "--reasoning",
+        "off",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}",
+        "--temp",
+        "0",
+        "--seed",
+        "42",
+        "--parallel",
+        "1",
+        "--ctx-size",
+        "65536",
+        "--predict",
+        "768",
+        "--threads",
+        "4",
+        "--threads-batch",
+        "4",
+        "--batch-size",
+        "128",
+        "--ubatch-size",
+        "64",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--cache-ram",
+        "0",
+        "--fit",
+        "on",
+        "--fit-target",
+        "2200",
+        "--fit-ctx",
+        "65536",
+        "--log-verbosity",
+        "2",
+        "--split-mode",
+        "layer",
+        "--tensor-split",
+        "0.62,0.38"
+      ],
+      "binary_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+      "logical_split": "0.62,0.38"
+    }
+  },
+  "source_sha256": {
+    "sase/core.py": "731ded4add0188f2a57b0c3c2805e90d2928d6efaedac559927ba7f1c595526a",
+    "sase/__init__.py": "ba20887344b9ffd3adcd14dd7bb7e7081cda90d597e71eba78529ba510c7eff0",
+    "scripts/tau2_policy.py": "f3d3ef7ced878f82a206d5e12535050fc94e9790d24bcba0ce9214d92218db77",
+    "scripts/tau2_wire.py": "71e0bd097478786a8470d2757fbfbec3558058f34d790d5ed6fd3795ab32aee9",
+    "scripts/tau2_hermes.py": "d181a187644b94656def15489cc6a407278d5a3ce093c7a3dbcb3569f62e233c",
+    "scripts/tau2-retail.py": "34829cc0bbd5acfde5190a797e85fc8b9d23a03dff9450a85dfee0c9ac7a450d",
+    "scripts/tau2-batch.py": "8caba8edd1be105d2fd648c63dc383435ff0c0053f180ed2d544ec7228592318",
+    "scripts/tau2-prereg.py": "9d5ad7f402bf07c7eccb4c992b370b794e9b6c31f9015745974eb5787c4a0567",
+    "scripts/tau2-run.sh": "e9526708cc9bb06f6156bb10fe16ce6b3409589967dc5f2f8dc28e56cf995906",
+    "scripts/tau2-prereg.md": "e389a3c2b0fae2a792b4a5dbf415a6a952bb6f47d24c3d836f17d3f0d6075417",
+    "tests/test_tau2_ablation.py": "3f72a70b0d68a55aaa6eb42f6a49f846a7135bf62724b77ca5905a38604aad59",
+    "scripts/tau2-skills/retail-check-facts.md": "2efb687d3f3d768785b3a3bb59636c9d32dad27ed7167392fda533c206e313c9",
+    "scripts/tau2-skills/retail-resolve-scope.md": "f353a9386dfe22826f863dcf284ef30599351c75b0b2cd3cad4c2d2fd37ef76a",
+    "scripts/tau2-skills/retail-confirm-action.md": "70bd0cd3c4bf23c6583f8a059501271477c66fd70df012a2bdcdcd62dce45f71"
+  },
+  "launcher_sha256": "d3b88b326ee26f855f2c36364f4fcb229de314797d4552d344f04ee9c1bbb8b0",
+  "prior_native": "@ORIGINAL_DATA@/runs/SaSe/20261129-1740-catalog-appworld/tau2/rescore.json",
+  "prior_native_sha256": "36dd0169bce301621c6004d9a3f5c26d408da5de52006a0b524b66511f091bdf",
+  "design": "Previously scored development cases; mechanistic replication. Fresh native/static/dynamic on all four; no training or unseen-task claim.",
+  "opportunity": "First nonterminal official customer turn routed to the agent after a completed authoritative tool batch. One opportunity per conversation, all arms. Terminal markers, missing replies and retries cannot create an additional delivery.",
+  "selection": "Static is selected from first customer message. Dynamic uses current customer message and latest completed batch error flags. Exact precedence/lexicon frozen in scripts/tau2_policy.py; changing intent outranks failed lookup, explicit confirmation and requested changes. No reference actions, grader state or task ID in the policy.",
+  "catalog": [
+    "retail-check-facts",
+    "retail-resolve-scope",
+    "retail-confirm-action"
+  ],
+  "placement": "Append once to a copy of the unique leading system message in the outgoing agent request; preserve its original prefix and all other messages byte-for-byte as JSON values. Native records the original/unchanged system. Compare per-task actual baseline system hashes and report missing/mismatching pairs. No persistence or customer/simulator modification.",
+  "primary": "Official EvaluationType.ALL paired four-task score; dynamic vs native and static W/T/L. All four tasks per arm including zero and no opportunity.",
+  "secondary": "Matched next official assistant action and any immediate tool results, via exact customer time/order, provider action name/arguments or text digest, then official IDs. Require an exact wire ID/order/argument and one request per official generation; treat retries or rewritten IDs as unidentifiable. Report missing/unknown/no tool/parallel separately. Only one unambiguous tool return enters the local success rate. Tool response without an error measures execution success, not whether the business action was correct. Show local by global official 2x2 and unknown strata; DB and concrete communicate checks separate; no claims of causality conditional on exposure.",
+  "budget": "Single conversation at once; fixed 60 official steps, 10 consecutive errors and maximum 768 generation tokens. Historical hot Mistral four-task wall time 514 s; 12 trajectories extrapolate ~26 min plus cold start/queue/changed lengths.",
+  "results": "New run directory specified explicitly. Input archive/plan and prior successful or failed outcomes remain intact. No automatic rerun after any scored simulation. Retain incomplete infrastructure attempts.",
+  "historical_native_cpu_replay": {
+    "0": {
+      "user_number": 2,
+      "static_skill": "retail-resolve-scope",
+      "dynamic_skill": "retail-confirm-action"
+    },
+    "24": {
+      "user_number": 3,
+      "static_skill": "retail-resolve-scope",
+      "dynamic_skill": "retail-resolve-scope"
+    },
+    "48": {
+      "user_number": 2,
+      "static_skill": "retail-confirm-action",
+      "dynamic_skill": "retail-resolve-scope"
+    },
+    "72": {
+      "user_number": 2,
+      "static_skill": "retail-resolve-scope",
+      "dynamic_skill": "retail-resolve-scope"
+    }
+  }
+}

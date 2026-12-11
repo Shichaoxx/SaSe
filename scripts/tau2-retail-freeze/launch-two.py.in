@@ -1,0 +1,754 @@
+#!/usr/bin/env python3
+"""Companion deployment for the frozen retail ablation, one idle RTX 3090 per model.
+The default command verifies archived inputs on CPU. Only --run can start providers.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+from uuid import uuid4
+from contextlib import contextmanager, ExitStack, closing
+import csv
+import fcntl
+from http.client import HTTPConnection, HTTPException
+import re
+import signal
+import socket
+import subprocess
+import threading
+import time
+import xml.etree.ElementTree as ET
+
+sys.dont_write_bytecode = True
+PACKAGE = Path(__file__).resolve().parent
+PARENT_DIGEST = "e1d57ae2efc15350439111aeb331f864fa91d42e497ea18618dda243a0778c33"
+TWO_OUTPUT = PACKAGE.with_name(PACKAGE.name + "-two-gpu")
+
+
+FOUR_PLAN = PACKAGE / "preregistration.json"
+HW_MODELS = ("qwen", "mistral")
+HW_GPUS = (2, 3)  # 固定物理卡序。 / Physical GPU order for Qwen and Mistral.
+HW_LAYERS = {"qwen": 65, "mistral": 41}
+HW_LOCK_DIR = Path("/tmp") / f"sase-retail-gpu-locks-{os.getuid()}"
+
+
+def two_gpu_argv(spec, weight, port):
+    """Single visible device per server, with the original non-placement arguments."""
+    args = list(spec["argv"])
+    for key, value in (("-m", str(weight)), ("--port", str(port)), ("--split-mode", "none"),
+                       ("--fit", "off"), ("--log-verbosity", "4")):
+        if args.count(key) != 1:
+            raise ValueError(f"Invalid reference option {key}")
+        args[args.index(key) + 1] = value
+    if args.count("--tensor-split") != 1:
+        raise ValueError("Expected one reference tensor split")
+    i = args.index("--tensor-split")
+    del args[i:i+2]
+    if any(option in args for option in ("--n-gpu-layers", "--gpu-layers", "-ngl")):
+        raise ValueError("Unexpected layer override in reference recipe")
+    return args + ["--n-gpu-layers", "all"]
+
+
+def _hw_compute_pids(processes):
+    """区分空计算列表与不可读的遥测。 / Distinguish no compute clients from unknown telemetry."""
+    if processes is None or (processes.text or "").strip() not in ("", "None"):
+        return None
+    compute_pids = set()
+    for entry in processes:
+        pid = entry.findtext("pid", "").strip()
+        kind = entry.findtext("type", "").strip()
+        if entry.tag != "process_info" or not pid.isdecimal() or int(pid) <= 0:
+            return None
+        if kind == "G":
+            continue
+        if "C" not in kind.split("+"):
+            return None
+        compute_pids.add(int(pid))
+    return compute_pids
+
+
+def _hw_cards(index_csv, xml):
+    indices = {}
+    for i, physical in csv.reader(index_csv.splitlines()):
+        uuid, index = physical.strip(), int(i)
+        if uuid in indices or index in indices.values() or index < 0:
+            raise RuntimeError("GPU index/UUID mapping is ambiguous")
+        indices[uuid] = index
+    cards = {}
+    for node in ET.fromstring(xml).findall("gpu"):
+        uuid = node.findtext("uuid", "")
+        if node.findtext("product_name") != "NVIDIA GeForce RTX 3090":
+            continue
+        if not re.fullmatch(r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", uuid) or uuid not in indices:
+            raise RuntimeError("Unmapped RTX 3090 UUID")
+        compute_pids = _hw_compute_pids(node.find("processes"))
+        # 保留同一次采样中的名称，短命进程退出后也可诊断。 / Keep names from this sample, even if a PID exits.
+        pid_names = {p.findtext("pid", "").strip(): Path(p.findtext("process_name", "")).name or "unknown"
+                     for p in node.findall("processes/process_info") if p.findtext("type", "").strip() != "G"}
+        def measure(path, unit):
+            s = node.findtext(path, "").split()
+            return int(s[0]) if len(s) == 2 and s[0].isdigit() and s[1] == unit else None
+        idx = indices[uuid]
+        if idx in cards:
+            raise RuntimeError("Ambiguous GPU index")
+        cards[idx] = dict(index=idx, uuid=uuid, compute_pids=compute_pids, pid_names=pid_names, used=measure("fb_memory_usage/used","MiB"),
+                          free=measure("fb_memory_usage/free","MiB"), util=measure("utilization/gpu_util","%"))
+    return cards
+
+
+def _hw_probe():
+    def query(args):
+        return subprocess.check_output(["nvidia-smi", *args], text=True, timeout=10)
+    return _hw_cards(query(["--query-gpu=index,uuid", "--format=csv,noheader"]), query(["-q", "-x"]))
+
+
+def _hw_idle(d):
+    return (d["compute_pids"] == set() and d["util"] is not None and 0 <= d["util"] <= 5
+            and d["used"] is not None and 0 <= d["used"] <= 256)
+
+
+def _hw_require_idle(cards, fresh):
+    for card in cards:
+        live = fresh.get(card["index"])
+        if not live or live["uuid"] != card["uuid"] or not _hw_idle(live):
+            raise RuntimeError(f"GPU {card['index']} is no longer verifiably idle")
+
+
+def _hw_require_owner(card, pid, current):
+    live = current.get(card["index"])
+    other_gpus = [other["index"] for other in current.values()
+                  if other["uuid"] != card["uuid"] and pid in (other["compute_pids"] or ())]
+    if (not live or live["uuid"] != card["uuid"] or live["compute_pids"] != {pid} or
+            live["used"] is None or live["used"] <= 0 or live["util"] is None or
+            not 0 <= live["util"] <= 100 or
+            other_gpus):
+        sample = live or {}
+        pids = sample.get("compute_pids")
+        raise RuntimeError(f"Cannot verify exclusive compute process {pid} on GPU {card['index']}: "
+                           f"compute_pids={sorted(pids) if pids is not None else None}, "
+                           f"pid_names={sample.get('pid_names', {})!r}, used={sample.get('used')} MiB, "
+                           f"util={sample.get('util')}%, uuid={sample.get('uuid')}, owner_on_other_gpus={other_gpus}")
+    return live
+
+
+def _hw_watch(finished, check_children, check_owner, abort):
+    """单次遥测失败留痕，连续三次才退出。 / Log each failed sample and stop after three in a row."""
+    failures = 0
+    while not finished.wait(1):
+        try:
+            check_children()
+        except Exception as error:
+            abort(error)
+            return
+        try:
+            check_owner()
+        except (RuntimeError, OSError, subprocess.SubprocessError, ET.ParseError, ValueError) as error:
+            failures += 1
+            print(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} ownership sample {failures}/3: {error}",
+                  file=sys.stderr, flush=True)
+            if failures == 3:
+                abort(error)
+                return
+        except Exception as error:
+            abort(error)
+            return
+        else:
+            failures = 0
+
+
+def _hw_lock(stack, file, mode):
+    fcntl.flock(file, mode | fcntl.LOCK_NB)
+    stack.callback(fcntl.flock, file, fcntl.LOCK_UN)
+
+
+def _hw_reserve(stack):
+    # 与四卡启动器共享总锁，设备锁仅覆盖分配的两张卡。 / Lock only our assigned devices under the shared plan lock.
+    _hw_lock(stack, stack.enter_context(FOUR_PLAN.open("rb")), fcntl.LOCK_SH)
+    cards = _hw_probe()
+    if any(i not in cards or not _hw_idle(cards[i]) for i in HW_GPUS):
+        raise RuntimeError(f"Assigned GPUs {HW_GPUS} must both be idle RTX 3090s")
+    directory = HW_LOCK_DIR
+    directory.mkdir(mode=0o700, exist_ok=True)
+    st = directory.lstat()
+    if not directory.is_dir() or directory.is_symlink() or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise RuntimeError("GPU lock directory is not private")
+    keys = [key for i in HW_GPUS for key in (f"index-{i}", cards[i]["uuid"])]
+    for key in sorted(keys):
+        _hw_lock(stack, stack.enter_context((directory/key).open("a")), fcntl.LOCK_EX)
+    fresh = _hw_probe()
+    _hw_require_idle([cards[i] for i in HW_GPUS], fresh)
+    return {model: fresh[i] for model, i in zip(HW_MODELS, HW_GPUS)}
+
+
+def _hw_digest(path):
+    with Path(path).open("rb") as f:
+        h = hashlib.sha256()
+        for data in iter(lambda: f.read(8 << 20), b""):
+            h.update(data)
+        return h.hexdigest()
+
+
+def _hw_all_layers(text, name):
+    expected = HW_LAYERS[name]
+    layers = re.findall(r"\boffloaded (\d+)/(\d+) layers to GPU\b", text)
+    return (re.search(r"\bfound 1 CUDA devices?\b", text) is not None and
+            bool(layers) and all((int(a),int(b)) == (expected,expected) for a,b in layers))
+
+
+def _hw_stop(proc):
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=25)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def _hw_json(port, path):
+    with closing(HTTPConnection("127.0.0.1", port, timeout=3)) as conn:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        if response.status != 200:
+            raise OSError(f"{path} yielded HTTP {response.status}")
+        return json.load(response)
+
+
+def _hw_process(proc_dir, args, uuid, port):
+    argv = (proc_dir/"cmdline").read_bytes().decode().rstrip("\0").split("\0")
+    environ = (proc_dir/"environ").read_bytes().split(b"\0")
+    address = f"0100007F:{port:04X}"
+    table = (proc_dir/"net/tcp").read_text().splitlines()[1:]
+    listeners = {f"socket:[{row[9]}]" for line in table if len(row:=line.split()) >= 10
+                 and row[1] == address and row[3] == "0A"}
+    if argv != args or not (proc_dir/"exe").samefile(args[0]) or b"CUDA_VISIBLE_DEVICES="+uuid.encode() not in environ:
+        raise RuntimeError("Provider command, engine or CUDA visibility does not match")
+    for fd in (proc_dir/"fd").iterdir():
+        try:
+            if os.readlink(fd) in listeners:
+                return argv
+        except FileNotFoundError:
+            continue  # Ephemeral connection closed between listing and reading.
+    raise RuntimeError("Provider does not own its advertised loopback listener")
+
+
+@contextmanager
+def providers(plan, service_dir):
+    """Yield model-name → ready Path; the caller owns its scheduler and the unique directory."""
+    service_dir = Path(service_dir)
+    specs = plan["services"]
+    with ExitStack() as owned:
+        cards = _hw_reserve(owned)
+        artifacts = {}
+        for name in HW_MODELS:
+            s = specs[name]
+            origin = Path(s["weights"])
+            cache = Path("@ORIGINAL_HOME@/.cache/sase/models/20261202") / origin.name
+            weight = next((p for p in (cache, origin) if p.is_file() and _hw_digest(p) == s["sha256"]), None)
+            if weight is None or _hw_digest(s["argv"][0]) != s["binary_sha256"]:
+                raise RuntimeError(f"{name} does not match its frozen engine or weight SHA-256")
+            artifacts[name] = weight
+        _hw_require_idle(cards.values(), _hw_probe())
+
+        # 延迟启动期间的信号至子进程登记后处理。 / Own child handles before acting on cancellation.
+        entered, interrupted, monitor_error = False, [], []
+        def cancel(signum, frame):
+            if entered:
+                raise RuntimeError(monitor_error[0] if monitor_error else f"Service session interrupted (signal {signum})")
+            interrupted.append(signum)
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGUSR1):
+            prior = signal.signal(signum, cancel)
+            owned.callback(signal.signal, signum, prior)
+        sockets = {k: owned.enter_context(socket.socket()) for k in HW_MODELS}
+        for sock in sockets.values():
+            sock.bind(("127.0.0.1",0))
+        children, paths, ports, launch_times = {}, {}, {}, {}
+        for name in HW_MODELS:
+            if interrupted:
+                raise RuntimeError("Service startup cancelled")
+            spec, card, folder = specs[name], cards[name], service_dir/name
+            folder.mkdir(mode=0o700)
+            port = ports[name] = sockets[name].getsockname()[1]
+            sockets[name].close()
+            args = two_gpu_argv(spec,artifacts[name],port)
+            env = dict(os.environ, CUDA_VISIBLE_DEVICES=card["uuid"], CUDA_DEVICE_ORDER="PCI_BUS_ID",
+                       LD_LIBRARY_PATH="/usr/local/cuda-12.8/lib64:"+str(Path(args[0]).parent))
+            log = owned.enter_context((folder/"provider.log").open("xb"))
+            _hw_require_idle([card], _hw_probe())
+            launch_times[name] = time.monotonic()
+            proc = subprocess.Popen(args, env=env, stdout=log, stderr=log, start_new_session=True)
+            children[name] = proc
+            owned.callback(_hw_stop, proc)
+
+        def check_children():
+            if interrupted or any(proc.poll() is not None for proc in children.values()):
+                raise RuntimeError(f"Model service exited or launch cancelled; logs in {service_dir}")
+        deadline = time.monotonic()+600
+        while len(paths) < 2 and time.monotonic() < deadline:
+            check_children()
+            boot = _hw_probe()
+            for name, child in children.items():
+                card = cards[name]
+                seen = boot.get(card["index"])
+                if (not seen or seen["uuid"] != card["uuid"] or seen["compute_pids"] is None or
+                        not seen["compute_pids"] <= {child.pid} or seen["used"] is None or seen["util"] is None):
+                    raise RuntimeError(f"GPU {card['index']} changed ownership or telemetry during startup")
+            for name, proc in children.items():
+                if name in paths:
+                    continue
+                port, spec, card = ports[name], specs[name], cards[name]
+                try:
+                    props = _hw_json(port,"/props")
+                    models = _hw_json(port,"/v1/models")
+                except (OSError, ValueError, HTTPException):
+                    continue
+                if (props.get("total_slots") != 1 or props.get("default_generation_settings",{}).get("n_ctx") != 65536
+                        or spec["model"] not in [m.get("id") for m in models.get("data",[])]):
+                    raise RuntimeError(f"Wrong live model, slot count or context for {name}")
+                folder = service_dir/name
+                if not _hw_all_layers((folder/"provider.log").read_text(errors="replace"),name):
+                    raise RuntimeError(f"{name} did not report complete single-device layer offload")
+                argv = _hw_process(Path("/proc")/str(proc.pid), proc.args, card["uuid"], port)
+                selected = _hw_require_owner(card, proc.pid, _hw_probe())
+                paths[name] = folder/"ready.json"
+                draft = folder/"ready.tmp"
+                draft.write_text(json.dumps(dict(pid=proc.pid, args=argv, endpoint=f"http://127.0.0.1:{port}/v1",
+                         gpu=[[card["index"], card["uuid"]]], model=spec["model"], model_sha256=spec["sha256"],
+                         binary_sha256=spec["binary_sha256"], offloaded_layers=HW_LAYERS[name],
+                         total_layers=HW_LAYERS[name], context_per_slot=65536, slots=1, free_before_mib=card["free"],
+                         used_at_ready_mib=selected["used"], ready_seconds=time.monotonic()-launch_times[name]),indent=2)+"\n")
+                draft.replace(paths[name])
+            if len(paths) < 2:
+                time.sleep(1)
+        if len(paths) != 2:
+            raise TimeoutError("Timed out waiting for both exclusively owned 64K providers")
+        def check_owner():
+            live = _hw_probe()
+            for name, child in children.items():
+                _hw_require_owner(cards[name], child.pid, live)
+        check_children()
+        check_owner()
+        finished = threading.Event()
+        def abort(error):
+            monitor_error.append(str(error))
+            if not finished.is_set():
+                os.kill(os.getpid(), signal.SIGUSR1)
+        watcher = threading.Thread(target=_hw_watch, args=(finished, check_children, check_owner, abort), daemon=True)
+        watcher.start()
+        try:
+            entered = True
+            check_children()
+            yield paths
+            check_children()
+            check_owner()
+        finally:
+            entered = False
+            finished.set()
+            watcher.join()
+
+
+def _two_wait_trial(command, log, lock_fd):
+    """Keep the driver PID reserved until its isolated Hermes process group is cleaned up."""
+    from contextlib import contextmanager
+    import os
+    import signal
+    import subprocess
+    import time
+
+    @contextmanager
+    def defer_cancellation():
+        pending, previous = [], {}
+        try:
+            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGUSR1):
+                previous[sig] = signal.signal(sig, lambda number, frame: pending.append(number))
+            yield pending
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+    def signal_group(sig):
+        try:
+            os.killpg(child.pid, sig)
+        except ProcessLookupError:
+            return False
+        return True
+
+    child = None
+    driver_exited = False
+    try:
+        # A cancellation in Popen must not leave a new group whose PID was never recorded.
+        with defer_cancellation() as at_launch:
+            child = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                     pass_fds=(lock_fd,), start_new_session=True)
+        if at_launch:
+            raise InterruptedError(f"trial cancelled during launch (signal {at_launch[0]})")
+        # WNOWAIT retains the group leader's PID even when Hermes outlives the driver.
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+        driver_exited = True
+    finally:
+        if child is not None:
+            with defer_cancellation() as at_cleanup:
+                try:
+                    if not driver_exited and signal_group(signal.SIGTERM):
+                        time.sleep(2)
+                finally:
+                    signal_group(signal.SIGKILL)
+                    code = child.wait()
+            if at_cleanup:
+                raise InterruptedError(f"trial cancelled during cleanup (signal {at_cleanup[0]})")
+    return code
+
+
+def run_cells(plan, output, service_files, frozen, *, lock_fd=None):
+    """Run or independently rescore the registered twelve cells under the caller's output lock."""
+    import os
+    from pathlib import Path
+    import re
+    import runpy
+    import sys
+    import tempfile
+    from uuid import uuid4
+    from urllib.parse import urlsplit
+
+    output = Path(output).resolve()
+    package = Path(frozen.ROOT).resolve()
+    if output.is_relative_to(package) or package.is_relative_to(output):
+        raise ValueError("results and the frozen package must be separate")
+    if not Path(sys.prefix).samefile(Path(plan["tau_python"]).parent.parent):
+        raise ValueError("run or rescore with the registered tau2 environment")
+    schedule = [tuple(cell) for cell in plan["schedule"]]
+    if sorted(schedule) != sorted((task, arm) for task in frozen.TASKS for arm in frozen.ARMS):
+        raise ValueError("expected exactly twelve registered task/arm pairs")
+    parent_plan = package / "preregistration.json"
+    if frozen.read(parent_plan) != plan:
+        raise ValueError("the scheduler needs the original, verified parent plan")
+    manifest = frozen.read(output / "run.json")
+    if manifest["deployment"] != "two-gpu" or manifest["parent_preregistration_sha256"] != frozen.sha(parent_plan):
+        raise ValueError("wrong deployment or parent registration")
+    identity = {
+        "deployment": manifest["deployment"],
+        "parent_preregistration_sha256": frozen.sha(parent_plan),
+        "run_manifest_sha256": frozen.sha(output / "run.json"),
+    }
+    roles = ("qwen", "mistral")
+
+    def service_evidence(paths):
+        if set(paths) != set(roles):
+            raise ValueError("expected two registered provider manifests")
+        snapshots = {}
+        session_ids = set()
+        indices, uuids = set(), set()
+        for name in roles:
+            path = Path(paths[name]).resolve()
+            relative = path.relative_to(output / "services")
+            if len(relative.parts) != 3 or relative.parts[1:] != (name, "ready.json"):
+                raise ValueError("provider evidence must belong to this output and session")
+            session_ids.add(relative.parts[0])
+            metadata = frozen.read(path)
+            spec = plan["services"][name]
+            recipe = manifest["services"][name]
+            layers = {"qwen": 65, "mistral": 41}[name]
+            if (metadata["model"], metadata["model_sha256"], metadata["binary_sha256"]) != (
+                    spec["model"], spec["sha256"], spec["binary_sha256"]) or (
+                    recipe["model"], recipe["weights_sha256"], recipe["binary_sha256"]) != (
+                    spec["model"], spec["sha256"], spec["binary_sha256"]):
+                raise ValueError("provider model or engine differs from registration")
+            if (metadata["offloaded_layers"], metadata["total_layers"], metadata["context_per_slot"], metadata["slots"],
+                recipe["required_gpu_layers"], recipe["ctx_size"]) != (layers, layers, 65536, 1, layers, 65536):
+                raise ValueError("incomplete offload or wrong context/slots")
+            if len(metadata["gpu"]) != 1 or len(metadata["gpu"][0]) != 2:
+                raise ValueError("expected exactly one archived GPU per provider")
+            index, device = metadata["gpu"][0]
+            if type(index) is not int or index < 0 or not re.fullmatch(
+                r"GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", device
+            ) or index in indices or device in uuids:
+                raise ValueError("providers must use two distinct physical devices")
+            indices.add(index)
+            uuids.add(device)
+            port = urlsplit(metadata["endpoint"]).port
+            args = metadata["args"]
+            weight = Path(args[args.index("-m") + 1])
+            if not port or metadata["endpoint"] != f"http://127.0.0.1:{port}/v1" or not weight.is_absolute():
+                raise ValueError("invalid archived endpoint or weight")
+            if args != two_gpu_argv(spec, weight, port) or recipe["argv"] != two_gpu_argv(spec, "<weight>", "<port>"):
+                raise ValueError("archived executable or launch options differ from the registered 1+1 recipe")
+            # The running server appends to its log; only its startup offload receipt is required here.
+            with (path.parent / "provider.log").open("rb") as log:
+                startup = log.read(512 * 1024).decode(errors="replace")
+            if not _hw_all_layers(startup, name):
+                raise ValueError("provider startup log does not confirm complete single-GPU offload")
+            snapshots[name] = {
+                "ready": str(path.relative_to(output)), "ready_sha256": frozen.sha(path),
+                "model": metadata["model"], "endpoint": metadata["endpoint"],
+            }
+        if len(session_ids) != 1 or snapshots["qwen"]["endpoint"] == snapshots["mistral"]["endpoint"]:
+            raise ValueError("expected isolated providers from a single deployment session")
+        return snapshots
+
+    live = service_evidence(service_files) if service_files is not None else None
+    tau = Path(plan["tau_source"]).resolve()
+    driver = package / "scripts/tau2-retail.py"
+    rescore = runpy.run_path(str(package / "scripts/tau2-batch.py"))["rescore"]
+    # 中断后已评分的对话不能再请求模型。 / A scored attempt may only be recovered or rescored.
+    def recover_summary(folder, task, arm):
+        if (folder / "summary.json").exists():
+            return
+        required = ("receipt.json", "config.json", "skills.sqlite3")
+        if not all((folder / name).is_file() for name in required):
+            raise RuntimeError(f"scored trial lacks original evidence; retained without rerun: {folder}")
+        sim = frozen.read(folder / "simulation.json")
+        cfg = frozen.read(folder / "config.json")
+        roles_in_dialogue = [m["role"] for m in sim["messages"]]
+        reward = sim["reward_info"]
+        summary = dict(task_id=task, arm=arm, agent=cfg["agent"], model=cfg["agent_model"]["model"],
+                       reward=reward["reward"], breakdown=reward["reward_breakdown"],
+                       termination_reason=sim["termination_reason"], messages=len(roles_in_dialogue),
+                       assistant_messages=roles_in_dialogue.count("assistant"), user_messages=roles_in_dialogue.count("user"),
+                       tools=roles_in_dialogue.count("tool"), local=frozen.local_metrics(frozen.read(folder / "receipt.json"), sim))
+        frozen.save(folder / "summary.json", summary)
+
+    def check_cell(folder, task, arm, provenance):
+        record = frozen.read(provenance)
+        saved = record["providers"]
+        if set(saved) != set(roles):
+            raise ValueError(f"missing historical providers: {folder}")
+        expected = {**identity, "task": task, "arm": arm,
+                    "providers": service_evidence({name: output / saved[name]["ready"] for name in roles})}
+        if record != expected:
+            raise ValueError(f"cell provenance does not match the frozen run and its provider session: {folder}")
+        config = frozen.read(folder / "config.json")
+        for name, key in (("mistral", "agent_model"), ("qwen", "user_model")):
+            if any(config[key].get(k) != saved[name][k] for k in ("model", "endpoint")):
+                raise ValueError(f"trial used a different {name} provider: {folder}")
+        recover_summary(folder, task, arm)
+        checked = rescore(folder, tasks[task], saved["mistral"]["model"], saved["qwen"]["model"], plan)
+        return frozen.verify_evidence(folder, tasks[task], arm, plan, checked)
+
+    rows = {}
+    previous_cwd = Path.cwd()
+    previous_path = sys.path.copy()
+    with tempfile.TemporaryDirectory(prefix="sase-tau2-cpu-") as private:
+        settings = dict(HOME=private, TAU2_DATA_DIR=str(tau / "data"), MPLCONFIGDIR=private,
+                        LITELLM_LOCAL_MODEL_COST_MAP="True", LITELLM_TELEMETRY="False",
+                        HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+        if live is None:
+            settings["CUDA_VISIBLE_DEVICES"] = ""
+        # Audit hooks cannot be removed; limit this one to the evaluation context.
+        audit_enabled = True
+        def network_boundary(event, args):
+            if not audit_enabled or event not in ("socket.connect", "socket.bind", "socket.getaddrinfo",
+                                                  "socket.sendto", "socket.gethostbyname", "socket.gethostbyaddr"):
+                return
+            if live is None:
+                raise PermissionError("offline retail rescoring cannot access a network endpoint")
+            address = args[1] if event in ("socket.connect", "socket.bind") else args[-1] if event == "socket.sendto" else args[0]
+            host = address[0] if isinstance(address, tuple) else address
+            if host not in ("127.0.0.1", "::1", "localhost", None):
+                raise PermissionError("only loopback traffic is allowed during retail evaluation")
+        sys.addaudithook(network_boundary)
+        old_env = {k: os.environ.get(k) for k in settings}
+        try:
+            os.environ.update(settings)
+            os.chdir(private)
+            sys.path.insert(0, str(tau / "src"))
+            import tau2.run as official
+            if not Path(official.__file__).resolve().is_relative_to(tau):
+                raise ValueError("wrong official tau2 package")
+            tasks = {t.id: t for t in official.load_tasks("retail")}
+            for task, arm in schedule:
+                cell = output / "trials" / ("task-" + task) / arm
+                history = output / "attempts" / ("task-" + task) / arm
+                scored = list(history.glob("*/trial/simulation.json"))
+                if len(scored) + int(cell.exists()) > 1:
+                    raise ValueError(f"multiple scored attempts for {task}/{arm}")
+                if cell.exists():
+                    if not (cell / "simulation.json").is_file():
+                        raise ValueError(f"incomplete published cell: {cell}")
+                    row = check_cell(cell, task, arm, cell / "deployment.json")
+                else:
+                    if not scored:
+                        if live is None:
+                            raise ValueError(f"offline rescore is missing {task}/{arm}")
+                        if lock_fd is None:
+                            raise ValueError("active trials must inherit the outer scheduler lock")
+                        attempt = history / uuid4().hex
+                        attempt.mkdir(parents=True)
+                        folder = attempt / "trial"
+                        frozen.save(attempt / "deployment.json", {**identity, "task": task, "arm": arm, "providers": live})
+                        command = [plan["tau_python"], "-B", str(driver), "--arm", arm, "--task", task,
+                                   "--tau-root", str(tau), "--hermes-python", plan["hermes_python"], "--output", str(folder),
+                                   "--agent-ready", str(output / live["mistral"]["ready"]),
+                                   "--user-ready", str(output / live["qwen"]["ready"])]
+                        with (attempt / "log").open("x") as log:
+                            try:
+                                code = _two_wait_trial(command, log, lock_fd)
+                            except BaseException as exc:
+                                frozen.save(attempt / "exit.json", {"interrupted": type(exc).__name__})
+                                raise
+                        frozen.save(attempt / "exit.json", {"returncode": code})
+                        if not (folder / "simulation.json").is_file():
+                            raise RuntimeError(f"no scored simulation; preserved attempt at {attempt}")
+                    else:
+                        folder = scored[0].parent
+                    provenance = folder.parent / "deployment.json"
+                    row = check_cell(folder, task, arm, provenance)
+                    if (folder / "deployment.json").exists() and frozen.read(folder / "deployment.json") != frozen.read(provenance):
+                        raise ValueError(f"conflicting attempt provenance: {folder}")
+                    frozen.save(folder / "deployment.json", frozen.read(provenance))
+                    cell.parent.mkdir(parents=True, exist_ok=True)
+                    folder.rename(cell)
+                row.update(trajectory=str(cell / "simulation.json"), receipt=str(cell / "receipt.json"),
+                           deployment_evidence=str(cell / "deployment.json"), deployment_sha256=frozen.sha(cell / "deployment.json"))
+                rows[task, arm] = row
+                print(task, arm, row["reward"], flush=True)
+        finally:
+            audit_enabled = False
+            os.chdir(previous_cwd)
+            sys.path[:] = previous_path
+            for key, value in old_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    # 先验证所有单元，再发布最终标记。 / Publish the marker last, after all twelve official rescores.
+    with tempfile.TemporaryDirectory(prefix=".two-card-report-", dir=output) as temp:
+        reports = Path(temp)
+        frozen.report(reports, plan, rows)
+        report_path = reports / "report.md"
+        report_path.write_text(report_path.read_text() + "\nDeployment details and registration identity are in [run.json](run.json).\n")
+        marker = reports / "finished.json"
+        frozen.save(marker, {**frozen.read(marker), **identity, "rescore_sha256": frozen.sha(reports / "rescore.json"),
+                             "report_sha256": frozen.sha(report_path)})
+        for name in ("rescore.json", "report.md", "finished.json"):
+            (reports / name).replace(output / name)
+
+
+def get_frozen_module():
+    # 先验证父清单，再选择登记的解释器。 / Authenticate the parent before selecting its interpreter.
+    data = (PACKAGE / "preregistration.json").read_bytes()
+    if hashlib.sha256(data).hexdigest() != PARENT_DIGEST:
+        raise ValueError("Unexpected parent preregistration")
+    bootstrap = json.loads(data)
+    interpreter = bootstrap["tau_python"]
+    if os.path.abspath(sys.executable) != interpreter:
+        os.execv(interpreter, [interpreter, "-B", str(Path(__file__).resolve()), *sys.argv[1:]])
+    for name, expected in bootstrap["source_sha256"].items():
+        if hashlib.sha256((PACKAGE / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Frozen source changed: {name}")
+    sys.path.insert(0, str(PACKAGE / "scripts"))
+    spec = importlib.util.spec_from_file_location("registered_tau2", PACKAGE / "scripts/tau2-prereg.py")
+    frozen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(frozen)
+    return frozen, frozen.check(PACKAGE)
+
+
+def deployment(plan, frozen):
+    services = {}
+    for name, spec in plan["services"].items():
+        if not Path(spec["weights"]).is_file() or not os.access(spec["argv"][0], os.X_OK):
+            raise ValueError(f"Missing registered weight or executable for {name}")
+        args = two_gpu_argv(spec, "<weight>", "<port>")
+        for flag, value in (("--ctx-size", "65536"), ("--parallel", "1"), ("--predict", "768"),
+                            ("--n-gpu-layers", "all"), ("--fit", "off"), ("--split-mode", "none")):
+            if args.count(flag) != 1 or args[args.index(flag) + 1] != value:
+                raise ValueError(f"Incorrect single-card deployment option for {name}: {flag}")
+        services[name] = dict(model=spec["model"], weights_sha256=spec["sha256"],
+                              binary_sha256=spec["binary_sha256"], argv=args,
+                              ctx_size=65536, required_gpu_layers={"qwen": 65, "mistral": 41}[name])
+    return dict(deployment="two-gpu", protocol=plan["protocol"], parent_preregistration_sha256=PARENT_DIGEST,
+                launcher_sha256=frozen.sha(Path(__file__).resolve()), services=services,
+                seed=plan["seed"], temperature=plan["temperature"],
+                max_tokens_per_response=plan["max_tokens_per_response"], schedule=plan["schedule"],
+                skills={k: v for k, v in plan["source_sha256"].items() if k.startswith("scripts/tau2-skills/")})
+
+
+def archived_usage(plan, frozen):
+    # 只读官方历史轨迹，保留缺失的请求用量。 / Keep missing official token usage explicit.
+    maxima = {}
+    for row in frozen.read(Path(plan["prior_native"])):
+        file = Path(row["trajectory"])
+        if frozen.sha(file) != row["trajectory_sha256"]:
+            raise ValueError(f"Historical trajectory hash mismatch: {file}")
+        simulation = frozen.read(file)
+        messages = simulation["messages"]
+        if messages[0]["role"] != "assistant" or messages[0].get("usage"):
+            raise ValueError("Unexpected opening message in official retail history")
+        for message in messages[1:]:
+            role = message["role"]
+            if role not in ("assistant", "user"):
+                continue
+            meter = maxima.setdefault((row["model"], role), [0, 0, 0, 0, 0])
+            meter[1] += 1
+            usage = message.get("usage")
+            if usage is not None:
+                p, c = usage["prompt_tokens"], usage["completion_tokens"]
+                meter[0] += 1
+                meter[2:] = [max(old, new) for old, new in zip(meter[2:], (p, c, p + c))]
+    for (model, role), (seen, total, p, c, combined) in sorted(maxima.items()):
+        print(f"{model} / {role}: usage on {seen}/{total} generated messages; "
+              f"observed max prompt={p}, completion={c}, prompt+completion={combined}")
+
+
+def batches_archived(plan, output):
+    for task, arm in plan["schedule"]:
+        if (output / "trials" / ("task-" + task) / arm / "simulation.json").is_file():
+            continue
+        history = output / "attempts" / ("task-" + task) / arm
+        if not any(history.glob("*/trial/simulation.json")):
+            return False
+    return True
+
+
+def two_main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify only frozen inputs and historical usage (default)")
+    mode.add_argument("--run", action="store_true", help="use two currently idle cards and run/resume the 12 trials")
+    mode.add_argument("--rescore", action="store_true", help="rescore all twelve existing trial archives on CPU")
+    parser.add_argument("--gpus", choices=[",".join(map(str, HW_GPUS))],
+                        help="confirm the fixed physical GPU assignment (Qwen,Mistral)")
+    args = parser.parse_args()
+    if args.rescore and args.gpus:
+        parser.error("--rescore only reads existing trajectories and does not select GPUs")
+    frozen, plan = get_frozen_module()
+    profile = deployment(plan, frozen)
+    if not args.run and not args.rescore:
+        archived_usage(plan, frozen)
+        print("OK: frozen 4 tasks × 3 arms; 65,536 tokens per slot; single-card recipes "
+              "require Qwen 65/65 and Mistral 41/41 at launch. No live hardware or model probe.")
+        return 0
+
+    output = TWO_OUTPUT
+    if output.is_symlink() or output.resolve() != output:
+        raise ValueError("Unexpected two-gpu results path")
+    if args.rescore and not (output / "run.json").is_file():
+        raise ValueError("No two-gpu run manifest to rescore")
+    output.mkdir(mode=0o700, exist_ok=True)
+    with (output / "scheduler.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        manifest = output / "run.json"
+        if manifest.exists():
+            if frozen.read(manifest) != profile:
+                raise ValueError("Existing results have a different deployment or launcher")
+        else:
+            if any(p.name != "scheduler.lock" for p in output.iterdir()):
+                raise ValueError("Existing directory does not belong to this two-gpu deployment")
+            frozen.save(manifest, profile)
+        if args.rescore or batches_archived(plan, output):
+            run_cells(plan, output, None, frozen, lock_fd=lock.fileno())
+        else:
+            # 每次重启生成独立的服务证据；模型身份与卡位在每题归档。 / Preserve fresh service evidence on resume.
+            session = output / "services" / uuid4().hex
+            session.mkdir(parents=True, mode=0o700)
+            with providers(plan, session) as files:
+                run_cells(plan, output, files, frozen, lock_fd=lock.fileno())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(two_main())
