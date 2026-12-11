@@ -113,6 +113,7 @@ PYTHONPATH=. SASE_HERMES_PYTHON=/path/to/hermes/bin/python \
 
 ## 协议与验证
 
+- [实验与服务器迁移归档](docs/tau2-results.md) 汇总五款航空客服模型和零售对照的正式成绩，附逐场数据、权重校验清单与换机复现步骤。
 - [Core 协议](docs/protocol.md) 定义状态快照、版本冻结、重试语义和账本字段。
 - [分页配对评估](docs/evaluation.md) 给出 Native、Fixed 和 Gated 三组的运行命令与评分口径。[调用预算试验](docs/bounded-pagination.md) 对照两个技能版本，分别报告严格成功率、工具成本和最终答案中的记录覆盖。
 - [多技能同题对照与公开基准](docs/evaluation.md#多技能和公开任务的同题对照) 说明 Pi、Hermes 共用的任务清单、AppWorld 官方评分和 τ²-bench 零售对话。

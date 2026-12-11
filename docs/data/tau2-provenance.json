@@ -1,0 +1,421 @@
+{
+  "official_evaluator": "EvaluationType.ALL",
+  "score_file": "tau2-official-scores.csv",
+  "score_file_sha256": "cdccd739d858b5741a3af4bf791be75cd2cec02abaa2b6996e6d069cadfee986",
+  "number_of_cells": 1262,
+  "airline": {
+    "runs": {
+      "qwen3.5-27b-q4_k_m": {
+        "protocol": "sase-tau2-multidomain-v1",
+        "seed": 300,
+        "temperature": 0,
+        "ctx_size": 65536,
+        "max_tokens": 768,
+        "max_steps": 60,
+        "max_errors": 10,
+        "tau_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+        "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+        "server_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "domain_inputs": {
+          "db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+          "policy.md": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+          "tasks.json": "40d692b3fca780f46b56d48b447fd8db79a653f216667b8ed7c1a88380544532"
+        },
+        "user_model": "qwen3.5-27b-q4_k_m",
+        "user_weight_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "model_weight_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "run": "20261204-tau2-airline-5arm-qwen35-27b",
+        "run_manifest_sha256": "75d63c6cbeacb898ef2d6852e04704aea65d10e2bc5a431c55b2ac26cd4325eb"
+      },
+      "qwen3.5-35b-a3b-q4_k_m": {
+        "protocol": "sase-tau2-multidomain-v1",
+        "seed": 300,
+        "temperature": 0,
+        "ctx_size": 65536,
+        "max_tokens": 768,
+        "max_steps": 60,
+        "max_errors": 10,
+        "tau_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+        "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+        "server_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "domain_inputs": {
+          "db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+          "policy.md": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+          "tasks.json": "40d692b3fca780f46b56d48b447fd8db79a653f216667b8ed7c1a88380544532"
+        },
+        "user_model": "qwen3.5-27b-q4_k_m",
+        "user_weight_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "model_weight_sha256": "3b46d1066bc91cc2d613e3bc22ce691dd77e6f0d33c9060690d24ce6de494375",
+        "run": "20261205-tau2-airline-model-comparison/qwen3.5-35b-a3b-q4_k_m-airline50",
+        "run_manifest_sha256": "19ce221a5b13dd21b040c2d6606c245a897f261fe7da78d0aaad01d8e07dd163"
+      },
+      "qwen3.6-27b-q4_k_m": {
+        "protocol": "sase-tau2-multidomain-v1",
+        "seed": 300,
+        "temperature": 0,
+        "ctx_size": 65536,
+        "max_tokens": 768,
+        "max_steps": 60,
+        "max_errors": 10,
+        "tau_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+        "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+        "server_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "domain_inputs": {
+          "db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+          "policy.md": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+          "tasks.json": "40d692b3fca780f46b56d48b447fd8db79a653f216667b8ed7c1a88380544532"
+        },
+        "user_model": "qwen3.5-27b-q4_k_m",
+        "user_weight_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "model_weight_sha256": "5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0",
+        "run": "20261205-tau2-airline-model-comparison/qwen3.6-27b-q4_k_m-airline50",
+        "run_manifest_sha256": "7388d237b32f16cb7ffae86f34e507aeaefc6c10418181fcaaddb03e194defbc"
+      },
+      "qwen3.6-35b-a3b-ud-q4_k_m": {
+        "protocol": "sase-tau2-multidomain-v1",
+        "seed": 300,
+        "temperature": 0,
+        "ctx_size": 65536,
+        "max_tokens": 768,
+        "max_steps": 60,
+        "max_errors": 10,
+        "tau_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+        "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+        "server_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "domain_inputs": {
+          "db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+          "policy.md": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+          "tasks.json": "40d692b3fca780f46b56d48b447fd8db79a653f216667b8ed7c1a88380544532"
+        },
+        "user_model": "qwen3.5-27b-q4_k_m",
+        "user_weight_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "model_weight_sha256": "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61",
+        "run": "20261205-tau2-airline-model-comparison/qwen3.6-35b-a3b-ud-q4_k_m-airline50",
+        "run_manifest_sha256": "90e2100b9e257c51ed49e34e0a71643f3a348e9a618120aa3944bf5787817472"
+      },
+      "qwen3.8-27b-ud-q4_k_m": {
+        "protocol": "sase-tau2-multidomain-v1",
+        "seed": 300,
+        "temperature": 0,
+        "ctx_size": 65536,
+        "max_tokens": 768,
+        "max_steps": 60,
+        "max_errors": 10,
+        "tau_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+        "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+        "server_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "domain_inputs": {
+          "db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+          "policy.md": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+          "tasks.json": "40d692b3fca780f46b56d48b447fd8db79a653f216667b8ed7c1a88380544532"
+        },
+        "user_model": "qwen3.5-27b-q4_k_m",
+        "user_weight_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "model_weight_sha256": "1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529",
+        "run": "20261205-tau2-airline-model-comparison/qwen3.8-27b-ud-q4_k_m-airline50",
+        "run_manifest_sha256": "44e41d3fe0bd7d585998e5b91204e679a5bea518a93049ef6c48dfda346e99b4"
+      }
+    },
+    "source_files_sha256": {
+      "sase/__init__.py": "ba20887344b9ffd3adcd14dd7bb7e7081cda90d597e71eba78529ba510c7eff0",
+      "sase/__main__.py": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7",
+      "sase/appworld_retrieval.py": "f0fb5b83cdcb6e471383f7113e8642985045e903c25728cab679bdc0ad0668fc",
+      "sase/calibration.py": "d62c90857f37fcfec93b9e2e61dc6014cbfd75e054e6cb53143044c750205278",
+      "sase/catalog_evaluate.py": "8014c39b6545ab2db82881a04c6f029ded85f5b00a45c19ab1f452f53dee6bfa",
+      "sase/catalog_report.py": "bac4db2f16f29931de30b0bdcafdb86dfb79867b3ebb2a5a6779c102fde812cb",
+      "sase/cli.py": "cb4ca5853b7b78dd1aeeb14ff7afe775fb635906495ad50f53c1bb3d25408cd5",
+      "sase/core.py": "731ded4add0188f2a57b0c3c2805e90d2928d6efaedac559927ba7f1c595526a",
+      "sase/evaluate.py": "c161f5667af32239e2c464500d81f98e69a9c93b984517179c318e695d5d3cdb",
+      "sase/evaluation.py": "91e3483613c79303fb80a5b3686a507db88290ce23b11fb43b96f3924fa1054a",
+      "scripts/tau2-multidomain.py": "feb38a9a24a3a699a480c2893035e835f4f5c455786702934118670a7500bfce",
+      "scripts/tau2-skills/airline-check-facts.md": "dd7037eef8fbfa06c724812307bc41b4526c0186f4448161dd69519f97c126c8",
+      "scripts/tau2-skills/airline-confirm-action.md": "d90611af69907948fba2abe4e5da0f06534dec5325ff1620fe2fa2493801bb3e",
+      "scripts/tau2-skills/airline-resolve-scope.md": "f605639349900cef87d6922b7b5c52e63203c93fe3b0e41dfd744e2d7ae51bb0",
+      "scripts/tau2_hermes.py": "d181a187644b94656def15489cc6a407278d5a3ce093c7a3dbcb3569f62e233c",
+      "scripts/tau2_multidomain_gpu.py": "ed3f5711e75ea7b720d3cd7586d9ee17fb8d09dc5428416f4d96610157ae682f",
+      "scripts/tau2_multidomain_hermes.py": "9531f905acfce39d079599ac07c0fe68c2ca9dcb207828b84ad17d9ab51e7e8f",
+      "scripts/tau2_multidomain_policy.py": "770c3521df50f7ac4818741d09b61317f81409d4c1fc2ea83a0ed4ad0d62054c",
+      "scripts/tau2_multidomain_report.py": "0e45584f50577b111cdaa0b32e4a64151cd7770b61d4bbf3322ff8a6343cf0b4",
+      "scripts/tau2_multidomain_trial.py": "1b34ec914f5d1b80bd5044b76d46551e57889bba1d7e13d50ce3dfbb90558949",
+      "scripts/tau2_policy.py": "f3d3ef7ced878f82a206d5e12535050fc94e9790d24bcba0ce9214d92218db77",
+      "scripts/tau2_system_prompt.py": "0c62b652e038a256010159cf1dd77bf1d682f42a80df8c82966f6da0557b4cad",
+      "scripts/tau2_wire.py": "71e0bd097478786a8470d2757fbfbec3558058f34d790d5ed6fd3795ab32aee9"
+    },
+    "paired_dynamic": [
+      {
+        "agent_model": "qwen3.5-27b-q4_k_m",
+        "left": "step_dynamic",
+        "right": "native",
+        "official_wtl": [
+          5,
+          43,
+          2
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": 0.000838568136609754,
+        "strict_decisions": 64,
+        "strict_covered_tasks": 48,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 15,
+        "strict_neither_new": 49,
+        "strict_changed_tool_or_args": 0
+      },
+      {
+        "agent_model": "qwen3.5-27b-q4_k_m",
+        "left": "step_dynamic",
+        "right": "task_static",
+        "official_wtl": [
+          3,
+          42,
+          5
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": -0.01411581992059348,
+        "strict_decisions": 21,
+        "strict_covered_tasks": 21,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 7,
+        "strict_neither_new": 14,
+        "strict_changed_tool_or_args": 0
+      },
+      {
+        "agent_model": "qwen3.5-35b-a3b-q4_k_m",
+        "left": "step_dynamic",
+        "right": "native",
+        "official_wtl": [
+          3,
+          43,
+          4
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": 0.0048639022476231804,
+        "strict_decisions": 73,
+        "strict_covered_tasks": 50,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 1,
+        "strict_both_new": 15,
+        "strict_neither_new": 57,
+        "strict_changed_tool_or_args": 1
+      },
+      {
+        "agent_model": "qwen3.5-35b-a3b-q4_k_m",
+        "left": "step_dynamic",
+        "right": "task_static",
+        "official_wtl": [
+          5,
+          41,
+          4
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": 0.002600521318923747,
+        "strict_decisions": 19,
+        "strict_covered_tasks": 19,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 7,
+        "strict_neither_new": 12,
+        "strict_changed_tool_or_args": 0
+      },
+      {
+        "agent_model": "qwen3.6-27b-q4_k_m",
+        "left": "step_dynamic",
+        "right": "native",
+        "official_wtl": [
+          3,
+          41,
+          6
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": 0.006813794460673284,
+        "strict_decisions": 61,
+        "strict_covered_tasks": 49,
+        "strict_left_only_new": 1,
+        "strict_right_only_new": 0,
+        "strict_both_new": 12,
+        "strict_neither_new": 48,
+        "strict_changed_tool_or_args": 4
+      },
+      {
+        "agent_model": "qwen3.6-27b-q4_k_m",
+        "left": "step_dynamic",
+        "right": "task_static",
+        "official_wtl": [
+          2,
+          44,
+          4
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": -0.007209799244682967,
+        "strict_decisions": 18,
+        "strict_covered_tasks": 18,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 5,
+        "strict_neither_new": 13,
+        "strict_changed_tool_or_args": 0
+      },
+      {
+        "agent_model": "qwen3.6-35b-a3b-ud-q4_k_m",
+        "left": "step_dynamic",
+        "right": "native",
+        "official_wtl": [
+          4,
+          44,
+          2
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": -0.016668147641947677,
+        "strict_decisions": 52,
+        "strict_covered_tasks": 50,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 14,
+        "strict_neither_new": 38,
+        "strict_changed_tool_or_args": 14
+      },
+      {
+        "agent_model": "qwen3.6-35b-a3b-ud-q4_k_m",
+        "left": "step_dynamic",
+        "right": "task_static",
+        "official_wtl": [
+          4,
+          42,
+          4
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": -0.0018056998183983237,
+        "strict_decisions": 4,
+        "strict_covered_tasks": 4,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 2,
+        "strict_neither_new": 2,
+        "strict_changed_tool_or_args": 0
+      },
+      {
+        "agent_model": "qwen3.8-27b-ud-q4_k_m",
+        "left": "step_dynamic",
+        "right": "native",
+        "official_wtl": [
+          5,
+          41,
+          4
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": 0.0058408000268465364,
+        "strict_decisions": 53,
+        "strict_covered_tasks": 48,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 1,
+        "strict_both_new": 10,
+        "strict_neither_new": 42,
+        "strict_changed_tool_or_args": 11
+      },
+      {
+        "agent_model": "qwen3.8-27b-ud-q4_k_m",
+        "left": "step_dynamic",
+        "right": "task_static",
+        "official_wtl": [
+          5,
+          42,
+          3
+        ],
+        "eligible_tasks": 43,
+        "equal_task_next_reference_delta": -0.016672926556647486,
+        "strict_decisions": 13,
+        "strict_covered_tasks": 13,
+        "strict_left_only_new": 0,
+        "strict_right_only_new": 0,
+        "strict_both_new": 6,
+        "strict_neither_new": 7,
+        "strict_changed_tool_or_args": 1
+      }
+    ]
+  },
+  "retail": {
+    "run": "20261203-tau2-retail-sase-ablation-two-gpu",
+    "protocol": "tau2-retail-first-customer-after-tool-v1",
+    "seed": 300,
+    "temperature": 0,
+    "max_tokens": 768,
+    "max_steps": 60,
+    "max_errors": 10,
+    "tau_commit": "5ba9e3e56db57c5e4114bf7f901291f09b2c5619",
+    "hermes_commit": "a428f5344f777ccafe389c79d5b09384abef1437",
+    "skills": {
+      "scripts/tau2-skills/retail-check-facts.md": "2efb687d3f3d768785b3a3bb59636c9d32dad27ed7167392fda533c206e313c9",
+      "scripts/tau2-skills/retail-resolve-scope.md": "f353a9386dfe22826f863dcf284ef30599351c75b0b2cd3cad4c2d2fd37ef76a",
+      "scripts/tau2-skills/retail-confirm-action.md": "70bd0cd3c4bf23c6583f8a059501271477c66fd70df012a2bdcdcd62dce45f71"
+    },
+    "services": {
+      "qwen": {
+        "model": "qwen3.5-27b-q4_k_m",
+        "weights_sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806",
+        "binary_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "ctx_size": 65536
+      },
+      "mistral": {
+        "model": "mistral-small-3.2-24b-instruct-2506-q4_k_m",
+        "weights_sha256": "a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c",
+        "binary_sha256": "e0249bb3b27da4fd338e212b7d6265109eaa5312fe751a21980c356e45a12308",
+        "ctx_size": 65536
+      }
+    },
+    "by_task_communication_checks": {
+      "0": 0,
+      "24": 2,
+      "48": 0,
+      "72": 0
+    }
+  },
+  "source_artifacts_sha256": {
+    "20261205-tau2-airline-model-comparison/campaign.json": "d7d85cf41c6693003d996bdaffd5f4bfecf7a70de5f70ec2e07ec1a7f3101dc2",
+    "20261205-tau2-airline-model-comparison/analysis/model-comparison.json": "5364b107d637f1311915d0a30dd5237f05c298a9e7af8d03777a5de60e9cccb6",
+    "20261205-tau2-airline-model-comparison/analysis/analyze.py": "d8551904ebecbcf55dc4acda6e8bb0129a02bfd3e91518bf5f4297e001ae1cd2",
+    "20261205-tau2-airline-model-comparison/analysis/methods/paired_next_step.py": "9a65824eb0afe5c244c80711f3503762902b305193f51776c78a3448ecf9c259",
+    "20261205-tau2-airline-model-comparison/analysis/methods/action_audit.py": "4bb1aa39b1bc0ffd34e824a6a58cd19c196dcb42f76f5b73786666e7be080961",
+    "20261205-tau2-airline-model-comparison/validation/validate_stage.py": "d87750f28c56f8471a526ed8015aa0f5cc49ed08dd8ca34a30e15d3dcf68736d",
+    "20261204-tau2-airline-5arm-qwen35-27b/run.json": "75d63c6cbeacb898ef2d6852e04704aea65d10e2bc5a431c55b2ac26cd4325eb",
+    "20261204-tau2-airline-5arm-qwen35-27b/finished.json": "fa26ee68295d04c7f7f9e986233afd738ace04f36479707d7e81d60d21f0fb6b",
+    "20261204-tau2-airline-5arm-qwen35-27b/compare-report.json": "5d96729a3056cd9eca31ea89eaddadc74bf1ac2e81e530fbbad68a06f11a9f3e",
+    "20261205-tau2-airline-model-comparison/analysis/20261204-tau2-airline-5arm-qwen35-27b/action-audit.json": "5159d29b82b2aa3ac062dbf1a43fc88afa9d0b04298570e453ba322a8c9780a9",
+    "20261205-tau2-airline-model-comparison/analysis/20261204-tau2-airline-5arm-qwen35-27b/paired-next-step.json": "6b5bd0ff97c148f6d872a2ef143f928f4d4aa0b197a0ed5b7c32cdde2c912b4a",
+    "20261205-tau2-airline-model-comparison/analysis/20261204-tau2-airline-5arm-qwen35-27b/summary.json": "28187f36827a05c4a3b5ff13dcca61e35837c766e9a9965f8e49715759ac2b2d",
+    "20261204-tau2-airline-5arm-qwen35-27b-analysis/posthoc-complete.json": "04493a52a4eab7844224a8865ec241747bdba569990993bef40fbd49b1ed2d73",
+    "20261205-tau2-airline-model-comparison/qwen3.5-35b-a3b-q4_k_m-airline50/run.json": "19ce221a5b13dd21b040c2d6606c245a897f261fe7da78d0aaad01d8e07dd163",
+    "20261205-tau2-airline-model-comparison/qwen3.5-35b-a3b-q4_k_m-airline50/finished.json": "9445d3f28e7d1bb31d098557d3c2a2809ed68d828112e484844865a68205173a",
+    "20261205-tau2-airline-model-comparison/qwen3.5-35b-a3b-q4_k_m-airline50/compare-report.json": "6c729439c845681e779bab802ab82edccab89c5ae5d626766e89cf50da51f3f6",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.5-35b-a3b-q4_k_m-airline50/action-audit.json": "565e6a6d8befc9e1c1f6cd9e00d23603d7891fbda043997ae318f10e2464940c",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.5-35b-a3b-q4_k_m-airline50/paired-next-step.json": "c99d2a1da152c70192001e076d98d8ea27400760aed1f90878ef842f2b95d3b4",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.5-35b-a3b-q4_k_m-airline50/summary.json": "1881154e91ab75a4182c516b92f63eee43cf8d9d73f398eeddd766be63915e5b",
+    "20261205-tau2-airline-model-comparison/logs/qwen3.5-35b-a3b-q4_k_m-formal-validation.log": "9a2fd38cfb7dcc17902831a4926b35cd51729d01bd4b3fb18b5e5c1da76a4a46",
+    "20261205-tau2-airline-model-comparison/qwen3.6-27b-q4_k_m-airline50/run.json": "7388d237b32f16cb7ffae86f34e507aeaefc6c10418181fcaaddb03e194defbc",
+    "20261205-tau2-airline-model-comparison/qwen3.6-27b-q4_k_m-airline50/finished.json": "5ca241f57b11d12ff4dcaac4669fc57995c2f91fb269cdc8c1b80c4774af756a",
+    "20261205-tau2-airline-model-comparison/qwen3.6-27b-q4_k_m-airline50/compare-report.json": "f685a71e12d390b375344ea6f59c6e8f6a93c3a8cdaf83ce22c1706fda68884d",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.6-27b-q4_k_m-airline50/action-audit.json": "b9b02d0495bf411f684fa0a50e81eab99fdca9d1885434f5772c2687b71d3f2f",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.6-27b-q4_k_m-airline50/paired-next-step.json": "c314e2ed43cf623eaaacd04136645e406b87110ab8b8fc7b4fce9d2b0e922971",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.6-27b-q4_k_m-airline50/summary.json": "42b1353566e4e5aadf95ad673b44cdd8bb1571b3743efe3a3101839ec649fba8",
+    "20261205-tau2-airline-model-comparison/logs/qwen3.6-27b-q4_k_m-formal-validation.log": "4d62576a7bb449ec95e06281a780dbee61b232093b4c1541ef5716af14fa43f9",
+    "20261205-tau2-airline-model-comparison/qwen3.6-35b-a3b-ud-q4_k_m-airline50/run.json": "90e2100b9e257c51ed49e34e0a71643f3a348e9a618120aa3944bf5787817472",
+    "20261205-tau2-airline-model-comparison/qwen3.6-35b-a3b-ud-q4_k_m-airline50/finished.json": "3ecb68d1f736627cc52401e5122c57f8369637f0e2da8562c8fa09457e50088d",
+    "20261205-tau2-airline-model-comparison/qwen3.6-35b-a3b-ud-q4_k_m-airline50/compare-report.json": "c03e27f5a3e83ab797d949a6d9e1d61ea627a946e6b649a70ed2f1ab54c4ed97",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.6-35b-a3b-ud-q4_k_m-airline50/action-audit.json": "df69b1845de4a622b457ef27d5af02d26045cb323e4505ea44c55106c6a0474d",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.6-35b-a3b-ud-q4_k_m-airline50/paired-next-step.json": "6dde1294d9ed179737a1236f47967dae155d8836b83298f77932bc276964bfcf",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.6-35b-a3b-ud-q4_k_m-airline50/summary.json": "945d478f2f13059a6eaa44427fef73e2d70e1a9a77e73a6d215fe14b6a2c39b9",
+    "20261205-tau2-airline-model-comparison/logs/qwen3.6-35b-a3b-ud-q4_k_m-formal-validation.log": "e32dfedf61d4842a153cf5be41a61b91290482f54c05bcc2af9086580bad2fed",
+    "20261205-tau2-airline-model-comparison/qwen3.8-27b-ud-q4_k_m-airline50/run.json": "44e41d3fe0bd7d585998e5b91204e679a5bea518a93049ef6c48dfda346e99b4",
+    "20261205-tau2-airline-model-comparison/qwen3.8-27b-ud-q4_k_m-airline50/finished.json": "392e19bcc95032f1044b7bf8e7906bb47b3ca3e75a463a403ea217e07c530abb",
+    "20261205-tau2-airline-model-comparison/qwen3.8-27b-ud-q4_k_m-airline50/compare-report.json": "088fcdaf34d332616ea2013033ec43b33e90c4e48ec96e9f1cc58ce9ce1f16e7",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.8-27b-ud-q4_k_m-airline50/action-audit.json": "0c06f7aff2479b7fadb7c8ad597dc100d5344021ff859430d89677f838e0a496",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.8-27b-ud-q4_k_m-airline50/paired-next-step.json": "7cce6df34b3dcb8a6a365482cda664c8357db6540b98651f47fbc5eae8fa0ea5",
+    "20261205-tau2-airline-model-comparison/analysis/qwen3.8-27b-ud-q4_k_m-airline50/summary.json": "97b8d1ca2db32f9286418e0c9f9660c1fb0253818bba0b748f2cad38d55154dd",
+    "20261205-tau2-airline-model-comparison/logs/qwen3.8-27b-ud-q4_k_m-formal-validation.log": "6216e7dd38258d5fe83eeed31311d3f8b238e5d82a4c7b5713ce6e315a1bc29b",
+    "20261203-tau2-retail-sase-ablation-two-gpu/run.json": "52675a723127c73bc36f675a2bd92df2398eabd8bf8f9a43ca9172d964a558cd",
+    "20261203-tau2-retail-sase-ablation-two-gpu/rescore.json": "a465e5b91eee7371278a68a451199cd20cdad18ac0e87b63439ee5cfce43ef6c",
+    "20261203-tau2-retail-sase-ablation-two-gpu/finished.json": "99651453380cf88b2a09ee018d6bb14dc68a05dbfc03c4d3760c54dc0ecca5f3",
+    "20261203-tau2-retail-sase-ablation-two-gpu/compare-report.json": "8c05f0d3db26df9fe65f2e2ca9fe192cd8054dd611db4f48bb3a78a283263201",
+    "20261203-tau2-retail-sase-ablation/preregistration.json": "e1d57ae2efc15350439111aeb331f864fa91d42e497ea18618dda243a0778c33"
+  }
+}
