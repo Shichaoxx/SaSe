@@ -1,0 +1,136 @@
+{
+  "scope": "GGUF weights for the airline and retail comparisons, plus the staged Qwen4 download. Roles share a single copy of each file. download_only means the weight was downloaded and verified without running it in these comparisons.",
+  "source": "Hugging Face Hub. For each file use https://huggingface.co/{repo}/resolve/{revision}/{path}. Both the LFS SHA-256 and published size were checked against the local download receipt at archive time. same_content_pinned_at_archive identifies a matching revision found later for a receipt that stored only a digest.",
+  "verified_on": "2026-12-11",
+  "models": [
+    {
+      "id": "qwen3.5-27b-q4_k_m",
+      "roles": [
+        "airline_reference_agent",
+        "airline_user",
+        "retail_user"
+      ],
+      "repo": "unsloth/Qwen3.5-27B-GGUF",
+      "revision": "3221f178a6b842d04f1fb42f1c413534adcc0a6a",
+      "revision_source": "download_receipt",
+      "files": [
+        {
+          "path": "Qwen3.5-27B-Q4_K_M.gguf",
+          "bytes": 16740812704,
+          "sha256": "84b5f7f112156d63836a01a69dc3f11a6ba63b10a23b8ca7a7efaf52d5a2d806"
+        }
+      ],
+      "download_source": {
+        "host": "modelscope.cn",
+        "repo": "unsloth/Qwen3.5-27B-GGUF",
+        "revision": "423f1c4258b5cf0b9013ab7ae3fdce0337ca94a3"
+      }
+    },
+    {
+      "id": "qwen3.5-35b-a3b-q4_k_m",
+      "roles": [
+        "airline_agent"
+      ],
+      "repo": "unsloth/Qwen3.5-35B-A3B-GGUF",
+      "revision": "bc014a17be43adabd7066b7a86075ff935c6a4e2",
+      "revision_source": "same_content_pinned_at_archive",
+      "files": [
+        {
+          "path": "Qwen3.5-35B-A3B-Q4_K_M.gguf",
+          "bytes": 22016023168,
+          "sha256": "3b46d1066bc91cc2d613e3bc22ce691dd77e6f0d33c9060690d24ce6de494375"
+        }
+      ]
+    },
+    {
+      "id": "qwen3.6-27b-q4_k_m",
+      "roles": [
+        "airline_agent"
+      ],
+      "repo": "unsloth/Qwen3.6-27B-GGUF",
+      "revision": "82d411acf4a06cfb8d9b073a5211bf410bfc29bf",
+      "revision_source": "same_content_pinned_at_archive",
+      "files": [
+        {
+          "path": "Qwen3.6-27B-Q4_K_M.gguf",
+          "bytes": 16817244384,
+          "sha256": "5ed60d0af4650a854b1755bd392f9aef4872643dc25a254bc68043fa638392a0"
+        }
+      ]
+    },
+    {
+      "id": "qwen3.6-35b-a3b-ud-q4_k_m",
+      "roles": [
+        "airline_agent"
+      ],
+      "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+      "revision": "a483e9e6cbd595906af30beda3187c2663a1118c",
+      "revision_source": "same_content_pinned_at_archive",
+      "files": [
+        {
+          "path": "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
+          "bytes": 22134528992,
+          "sha256": "ac0e2c1189e055faa36eff361580e79c5bd6f8e76bffb4ce547f167d53e31a61"
+        }
+      ]
+    },
+    {
+      "id": "qwen3.8-27b-ud-q4_k_m",
+      "roles": [
+        "airline_agent"
+      ],
+      "repo": "unsloth/Qwen3.8-27B-GGUF",
+      "revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+      "revision_source": "same_content_pinned_at_archive",
+      "files": [
+        {
+          "path": "Qwen3.8-27B-UD-Q4_K_M.gguf",
+          "bytes": 16564259744,
+          "sha256": "1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529"
+        }
+      ]
+    },
+    {
+      "id": "mistral-small-3.2-24b-instruct-2506-q4_k_m",
+      "roles": [
+        "retail_agent"
+      ],
+      "repo": "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF",
+      "revision": "b750ec2299225e492f1bd27cab88a0a595fa848f",
+      "revision_source": "download_receipt",
+      "files": [
+        {
+          "path": "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
+          "bytes": 14333922848,
+          "sha256": "a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c"
+        }
+      ],
+      "download_source": {
+        "host": "modelscope.cn",
+        "repo": "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF",
+        "revision": "cd4ead170eaf51fe86b5db23076e3ca4d5174d90"
+      }
+    },
+    {
+      "id": "qwen4-35b-a3b-ud-q4_k_m",
+      "roles": [
+        "download_only"
+      ],
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "revision": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "revision_source": "download_receipt",
+      "files": [
+        {
+          "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+          "bytes": 23664328800,
+          "sha256": "e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76"
+        },
+        {
+          "path": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+          "bytes": 11520258240,
+          "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+        }
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import os
 import tempfile
 
 from tau2_policy import TAG, digest, local_metrics
+from tau2_system_prompt import system_prompt_hashes
 
 
 TASK_IDS = ("0", "24", "48", "72")
@@ -584,19 +585,32 @@ def compare(root):
                 if local != cell["rescore"]["local"] or local != cell["summary"]["local"]:
                     raise ValueError("archived local metrics differ from the receipt and simulation")
                 metrics = business_metrics(simulation, receipt, local)
+                record = next((r for r in receipt["requests"] if r.get("opportunity")), {})
+                native_system = record.get("native_system")
+                hashes = system_prompt_hashes(native_system) if record.get("unique_leading_system") else None
             except (ValueError, KeyError, IndexError, TypeError) as exc:
                 raise ValueError(f"task {task}/{arm}: {exc}") from exc
             tasks[task][arm] = {
                 "score": cell["rescore"]["official_rescore"], **metrics, "next_action": local["action"],
-                "source": f"trials/task-{task}/{arm}",
+                "source": f"trials/task-{task}/{arm}", "native_system_hashes": hashes,
                 "provenance": {"gpu_cards": cell["gpu_cards"], "context_per_slot": cell["context_per_slot"],
                                "duration_seconds": simulation.get("duration"),
                                "trajectory_sha256": cell["rescore"]["trajectory_sha256"],
                                "receipt_sha256": cell["rescore"]["receipt_sha256"]},
             }
+    system_matches = {}
+    for arm in ("static", "dynamic"):
+        by_task = {}
+        for task, cells in tasks.items():
+            left, right = cells["native"]["native_system_hashes"], cells[arm]["native_system_hashes"]
+            by_task[task] = {key: left[key] == right[key] if left and right else None
+                             for key in ("raw_sha256", "normalized_sha256")}
+        system_matches[arm] = {"by_task": by_task, **{
+            key: boolean_rate(row[key] for row in by_task.values()) for key in ("raw_sha256", "normalized_sha256")
+        }}
     return {
         "schema_version": 1, "evaluator": "EvaluationType.ALL", "metadata": archive["metadata"],
-        "tasks": tasks,
+        "tasks": tasks, "native_system_match": system_matches,
         "arms": {arm: summarize_arm([rows[arm] for rows in tasks.values()]) for arm in ARM_NAMES},
         "paired": {f"{a}_vs_{b}": paired_scores(tasks, a, b) for a, b in
                    (("dynamic", "native"), ("dynamic", "static"), ("static", "native"))},
@@ -629,6 +643,11 @@ def markdown(result, root, out):
     lines.extend(["", "| 配对（左臂相对右臂） | 胜 | 平 | 负 |", "|---|---:|---:|---:|"])
     for name, pair in result["paired"].items():
         lines.append(f"| {name.replace('_vs_', ' vs ')} | {pair['wins']} | {pair['ties']} | {pair['losses']} |")
+    lines.extend(["", "## 干预前系统提示", "",
+                  "按同题的首次机会比较客服原生系统提示。规范化仅替换 Hermes 运行时声明中的临时主目录，保留政策、模型、日期和其余原文。", "",
+                  "| 对照 Native | 原始哈希一致 / 可比 | 规范化哈希一致 / 可比 |", "|---|---:|---:|"])
+    for arm, pairs in result["native_system_match"].items():
+        lines.append(f"| {arm} | {fraction(pairs['raw_sha256'])} | {fraction(pairs['normalized_sha256'])} |")
     lines.extend(["", "## 从投递到终局", "",
         "机会按全部四场计。投递要求该机会的请求含有已批准的完整正文且供应端返回 HTTP 200；Native 的设计投递数为零。"
         "下一步合规只统计能与该请求对应、且可按固定参考动作和参数判定的动作。未列出的替代读取、文本回复和无法归属的动作单列为未判。"

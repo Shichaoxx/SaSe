@@ -203,3 +203,22 @@ python3 scripts/tau2-compare-report.py /path/to/completed-retail-results
 ```
 
 脚本在结果目录生成 `compare-report.md` 与 `compare-report.json`，也可用 `--output-dir DIR` 另存。逐题表使用官方整题得分。下一步动作按可核验的参考工具、参数和必要写入顺序分类，未能机械判定的回答单列。必要写操作按整段对话去重，每臂共四项，其中 72 号题占两项。报告另列 24 号题的写调用、工具回执和最终数据库状态，便于识别误写与随后恢复的情况。[离线报告脚本](../scripts/tau2-compare-report.py)
+
+### τ² 多域五臂实验
+
+通用执行器支持 `airline`、`retail`、`telecom`。模拟顾客固定用物理 GPU 2，客服用 GPU 3，两者各自独占一个本地服务。用本机 Python 3.11 启动。以下示例在一个新目录中运行两道题，省略 `--arms` 会运行全部五臂。
+
+```sh
+python3 scripts/tau2-multidomain.py --domain airline --tasks 0,1 --gpus 2,3 \
+  --agent-weight "$AGENT_GGUF" --agent-alias "$AGENT_ALIAS" \
+  --user-weight "$USER_GGUF" --user-alias qwen3.5-27b-q4_k_m \
+  --output "$STUDY_DIR" --run
+```
+
+正式批次使用 `--tasks 0-49` 和单独的输出目录。相同命令可恢复中断的批次。清单绑定模型哈希、种子、任务顺序和代码快照。换模型或更换实验配置时使用新目录。演化臂每题归档开始时的信用快照和官方复评完成后的更新，冒烟批次有自己的账本。单次工具执行成功只表示收到无错误的工具回执，整题成功由官方评分器决定。
+
+全部场次结束时，执行器生成逐题 JSON 和 Markdown 配对报告。已完成的实验可在 CPU 上再次复评：
+
+```sh
+python3 scripts/tau2-multidomain.py --domain airline --output "$STUDY_DIR" --rescore
+```

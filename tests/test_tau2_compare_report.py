@@ -1,9 +1,9 @@
 """零售报告和冻结启动器的离线回归。 / Offline retail report and frozen launcher regressions."""
 
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -14,8 +14,9 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import unquote
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -483,6 +484,160 @@ def offline_read_only():
 
 
 class OfflineLauncherTests(unittest.TestCase):
+    def two_card_module(self):
+        source = launcher_source("launch-two.py")
+        if source is None:
+            self.skipTest("launch-two.py unavailable; set SASE_TAU2_LAUNCHER_DIR to the unmodified launcher directory")
+        return runpy.run_path(str(source))
+
+    @staticmethod
+    def gpu_sample(module, processes, used, util):
+        # 生成与 nvidia-smi -q -x 同构的记录，设备本身不会被访问。 / Supply XML without querying hardware.
+        uuid = "GPU-00000000-0000-0000-0000-000000123456"
+        xml = ET.Element("nvidia_smi_log")
+        card = ET.SubElement(xml, "gpu")
+        ET.SubElement(card, "uuid").text = uuid
+        ET.SubElement(card, "product_name").text = "NVIDIA GeForce RTX 3090"
+        mem = ET.SubElement(card, "fb_memory_usage")
+        ET.SubElement(mem, "used").text = f"{used} MiB"
+        ET.SubElement(mem, "free").text = f"{24576 - used} MiB"
+        ET.SubElement(ET.SubElement(card, "utilization"), "gpu_util").text = f"{util} %"
+        process_list = ET.SubElement(card, "processes")
+        for pid, kind, name, mib in processes:
+            process = ET.SubElement(process_list, "process_info")
+            ET.SubElement(process, "pid").text = str(pid)
+            if kind is not None:
+                ET.SubElement(process, "type").text = kind
+            ET.SubElement(process, "process_name").text = name
+            ET.SubElement(process, "used_memory").text = f"{mib} MiB"
+        return module["_hw_cards"](f"2, {uuid}", ET.tostring(xml))
+
+    def test_two_card_idle_gate_uses_real_graphics_and_compute_classification(self):
+        xorg = (111, "G", "/usr/lib/xorg/Xorg", 4)
+        gnome = (112, "G", "/usr/bin/gnome-shell", 7)
+        with patch.object(sys, "dont_write_bytecode", True), offline_read_only():
+            module = self.two_card_module()
+            cases = [
+                ("empty process list", [], 0, 0, True),
+                ("Xorg", [xorg], 4, 0, True), ("gnome-shell", [gnome], 7, 0, True),
+                ("both desktop processes at the limits", [xorg, gnome], 256, 5, True),
+                ("one MiB over", [xorg, gnome], 257, 5, False),
+                ("one utilization point over", [xorg, gnome], 256, 6, False),
+                ("small Python compute job", [(114, "C", "/usr/bin/python", 1)], 1, 0, False),
+                ("small Python compute/graphics job", [(114, "C+G", "/usr/bin/python", 1)], 1, 0, False),
+            ]
+            for kind in ("C", "C+G", "N/A", None):
+                other = (113, kind, "/usr/lib/xorg/Xorg", 1)
+                cases.append((f"tiny non-graphics process {kind}", [other], 1, 0, False))
+                cases.append((f"desktop plus non-graphics process {kind}", [xorg, other], 5, 0, False))
+            for description, processes, used, util, allowed in cases:
+                with self.subTest(description=description):
+                    cards = self.gpu_sample(module, processes, used, util)
+                    self.assertIs(module["_hw_idle"](cards[2]), allowed)
+
+    def test_two_card_provider_owner_allows_graphics_and_rejects_foreign_compute(self):
+        process = (400, "C", "llama-server", 18000)
+        desktop = (104, "G", "/usr/lib/xorg/Xorg", 4)
+        with patch.object(sys, "dont_write_bytecode", True), offline_read_only():
+            module = self.two_card_module()
+            selected = self.gpu_sample(module, [desktop], 4, 0)[2]
+            live = self.gpu_sample(module, [process, desktop], 18004, 99)
+            module["_hw_require_owner"](selected, process[0], live)
+            for kind in ("C", "C+G", "N/A", None):
+                with self.subTest(foreign_process_type=kind):
+                    # 外来 PID 即使只占 1 MiB 也不能忽略。 / A tiny foreign compute allocation still counts.
+                    foreign = (401, kind, "/usr/bin/gnome-shell", 1)
+                    contaminated = self.gpu_sample(module, [process, desktop, foreign], 18005, 99)
+                    with self.assertRaises(RuntimeError):
+                        module["_hw_require_owner"](selected, process[0], contaminated)
+
+    def watch_trace(self, owner_samples, child_checks):
+        # 模拟秒钟、子进程及 GPU 采样，捕获实际调用顺序。 / Advance a virtual clock and record callback order.
+        finished = SimpleNamespace(wait=Mock(side_effect=[False] * len(child_checks) + [True]), is_set=lambda: False)
+        order, aborted = [], []
+        def callback(observations, name):
+            snapshots = iter(observations)
+            def sample():
+                order.append(name)
+                result = next(snapshots)
+                if result is not None:
+                    raise result
+            return sample
+        with patch.object(sys, "dont_write_bytecode", True), offline_read_only():
+            watch = self.two_card_module()["_hw_watch"]
+            watch(finished, callback(child_checks, "child"), callback(owner_samples, "owner"), aborted.append)
+        self.assertTrue(all(c.args == (1,) for c in finished.wait.call_args_list))
+        return finished.wait.call_count, order, aborted
+
+    def test_two_card_watch_aborts_on_third_consecutive_owner_failure(self):
+        failures = [OSError("first scan"), RuntimeError("second scan"), OSError("last scan: foreign PID 9718")]
+        ticks, order, aborted = self.watch_trace(failures, [None] * 3)
+        self.assertEqual(ticks, 3)
+        self.assertEqual(order, ["child", "owner"] * 3)
+        self.assertEqual(len(aborted), 1)
+        self.assertIsInstance(aborted[0], Exception)
+        self.assertIn(str(failures[-1]), str(aborted[0]))
+
+    def test_two_card_watch_success_resets_failure_streak(self):
+        first = [RuntimeError("owner missing"), OSError("second failed sample"), None]
+        next_failures = [OSError("new failure"), RuntimeError("another"), RuntimeError("latest sample: PID 4321")]
+        # 先看两次失败后正常结束，再观察复原后三次连续失败。 / Terminate cleanly or extend past a reset.
+        for count in (2, 3):
+            with self.subTest(consecutive_after_reset=count):
+                samples = first + next_failures[:count]
+                ticks, order, aborted = self.watch_trace(samples, [None] * len(samples))
+                self.assertEqual(order, ["child", "owner"] * len(samples))
+                self.assertEqual(ticks, len(samples) + (count == 2))
+                self.assertEqual(len(aborted), int(count == 3))
+                if aborted:
+                    self.assertIn(str(samples[-1]), str(aborted[0]))
+
+    def test_two_card_watch_child_exit_immediately_preempts_owner_retry(self):
+        child_exit = RuntimeError("provider exited with status 17")
+        ticks, order, aborted = self.watch_trace([OSError("telemetry failed")], [None, child_exit])
+        self.assertEqual((ticks, order), (2, ["child", "owner", "child"]))
+        self.assertEqual(len(aborted), 1)
+        self.assertIn(str(child_exit), str(aborted[0]))
+
+    def test_two_card_owner_failure_reports_sampled_pids_names_memory_and_utilization(self):
+        with patch.object(sys, "dont_write_bytecode", True), offline_read_only():
+            module = self.two_card_module()
+            selected = self.gpu_sample(module, [], 0, 0)[2]
+            for reported_name, expected in (("/usr/bin/python", "python"), ("", "unknown")):
+                with self.subTest(xml_process_name=reported_name):
+                    processes = [(9001, "C", "/local/bin/llama-server", 17000), (9002, "C", reported_name, 732)]
+                    current = self.gpu_sample(module, processes, 17732, 86)
+                    with self.assertRaises(RuntimeError) as failed:
+                        module["_hw_require_owner"](selected, 9001, current)
+                    details = str(failed.exception)
+                    self.assertRegex(details, r"compute_pids=\[9001,\s*9002\]")
+                    self.assertRegex(details, r"pid_names=\{[^}]*9001[^}]*llama-server")
+                    self.assertRegex(details, rf"pid_names=\{{[^}}]*9002[^}}]*{expected}")
+                    self.assertIn("used=17732 MiB", details)
+                    self.assertIn("util=86%", details)
+
+    def test_two_card_reserve_keeps_assigned_pair_when_other_cards_are_idle(self):
+        with patch.object(sys, "dont_write_bytecode", True), offline_read_only():
+            module = self.two_card_module()
+            reserve = module["_hw_reserve"]
+            self.assertEqual(tuple(module["HW_GPUS"]), (2, 3))
+            idle = self.gpu_sample(module, [], 3, 0)[2]
+            busy = self.gpu_sample(module, [(9401, "C", "/usr/bin/python", 3)], 3, 0)[2]
+            # GPU 0 和 1 始终空闲；GPU 2 或 3 被占用时须立即退出。 / GPUs 0 and 1 stay idle in every case.
+            for occupied in ((2, 3), (2,), (3,)):
+                with self.subTest(occupied=occupied), ExitStack() as owned:
+                    cards = {i: dict(busy if i in occupied else idle, index=i,
+                                     uuid=f"GPU-00000000-0000-0000-0000-{i:012x}") for i in range(4)}
+                    # 只模拟总锁和原始遥测；保留启动器自己的选卡逻辑。 / Use the real selector with synthetic locks and telemetry.
+                    plan, device_locks = Mock(), Mock(spec=Path)
+                    plan.open.return_value = BytesIO(b"fixture")
+                    probe = Mock(return_value=cards)
+                    with patch.dict(reserve.__globals__, FOUR_PLAN=plan, HW_LOCK_DIR=device_locks,
+                                    _hw_lock=Mock(), _hw_probe=probe), self.assertRaisesRegex(RuntimeError, "Assigned GPUs"):
+                        reserve(owned)
+                    probe.assert_called_once_with()
+                    device_locks.mkdir.assert_not_called()
+
     def exercise_modes(self, name):
         src = launcher_source(name)
         if src is None:
